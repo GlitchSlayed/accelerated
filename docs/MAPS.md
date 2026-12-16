@@ -1,6 +1,6 @@
 # Seven courts
 
-Four collision layouts run in the current build: **Standard**, **Ravel**, **Fusebox** and the experimental **Perihelion**. The host chooses the layout. A local stadium venue on Standard does not add the bank. The three remaining layouts are proposals. Counts and tests for those proposals are targets, not measurements.
+Five collision layouts run in the current build: **Standard**, **Ravel**, **Fusebox**, **Siltglass** and the experimental **Perihelion**. The host chooses the layout. A local stadium venue on Standard does not add the bank. The two remaining layouts are proposals. Counts and tests for those proposals are targets, not measurements.
 
 Read the plans from the blue gate toward the orange gate. The gold diamond is the core; the pink crosses show example break points. Solid mint and dashed orange paths trace two skill lines, not exact collision or guaranteed grapple distances. Only Slipstream and Free Run allow slide-hop chains.
 
@@ -84,7 +84,7 @@ Two mail lifts used to trade sacks through a common shaft. Couriers made a sport
 
 ## 04 · Siltglass
 
-**Design · 2v2 – 4v4 · Slipstream  /  Free Run**
+**Playable · 2v2 – 4v4 Slipstream  /  solo Free Run**
 
 A clean landing beats the straightest line.
 
@@ -92,7 +92,7 @@ These settling pans once kept a floating district in drinking water. After evacu
 
 ![Siltglass: original route diagram](maps/siltglass.svg)
 
-**Shape of play.** Two shallow S-curves flank a chain of dry basins. A spine of raised baffles hides each next turn. The outer lip is longer but avoids the basin climb.
+**Shape of play.** Two shallow S-curves flank a pair of sunken basins. A spine of raised baffles hides each next turn. The outer lip is longer but avoids the basin climb.
 
 **A  /  Skimming Stone.** In Slipstream, slide-hop across both pale basin seams. Aim the second landing at the inside bend, then use the dash on the uphill exit, not on entry.
 
@@ -100,13 +100,23 @@ These settling pans once kept a floating district in drinking water. After evacu
 
 **Defensive read.** The white salt ridges telegraph the next landing. A defender on the dry spine can cut the second hop, but cannot also see a carrier tucked against the outside wall.
 
-**Break points.** Breaking the clear fin removes a wall-run surface while opening a diagonal pass. The coarse dry ledge behind it stays continuous even when both fins are down.
+**Break points.** Breaking the frosted fin removes a wall-run surface while opening a diagonal pass. The coarse dry ledge behind it stays continuous even when both fins are down.
 
-**Reset.** Reset behind the dry lip, with a slow approach and a fast approach available to either team. Put the core on the raised central island, never on a sloping slide.
+**Reset.** Both teams reset behind shutters. The core starts on the level central island above the low seams, not on a slope.
 
-**Playtest target.** Compare ten clean hop chains with ten grounded runs. Target at least 15% faster clean laps, but confirm a missed jump can recover to the ledge without a forced fall.
+**In-engine route checks.** The deck has sixteen graded pan tiles and four rising transfers. The [input tests](../tests/siltglass.rs) compare running and chained slide hops, without grapple, dash, carrying, opponents or a speed override. Each line starts from rest. The center leg runs straight between marks. The S leg goes from one outer bay to the opposite bay and must cross the center marker. The hopping script anticipates the turn more strongly to compensate for airborne momentum. Five development offsets and five additional offsets are tested from both directions, including the outside start that first missed center.
 
-**Light and material.** Bleached travertine, lilac glazing, wet black channels and a sunlit storm over the ocean.
+| Side size | Straight: 10 runs each, ground / hop | S-bend: 20 runs each, ground / hop |
+| --- | ---: | ---: |
+| 2 | 3,070 / 2,140 | 7,320 / 5,138 |
+| 3 | 3,470 / 2,320 | 8,180 / 5,266 |
+| 4 | 4,410 / 2,720 | 10,479 / 5,658 |
+
+Values are total **simulation ticks** at 120 Hz, not render frames or elapsed CPU time. Each comparison cleared the 15% section-time target. These are repeatable route fixtures, not a claim about player speed or full laps. Reproduce with `cargo test --locked --no-default-features --test siltglass -- --nocapture`.
+
+Additional checks cover a wall run on all four fins, a tether releasing when its fin breaks, walking back out after a missed landing with no second jump, hidden opposing pads, and two local clients agreeing on a break. One bot match at each size reached five points. Test real carrier interceptions and scoring balance with human players next.
+
+**Light and material.** Bleached concrete, lilac mineral panels and dark channels sit over the sea. The storm shelf opens above the spillway towers.
 
 ## 05 · Lantern Cut
 

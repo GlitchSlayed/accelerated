@@ -11,12 +11,14 @@ pub enum Course {
     Fusebox,
     Ravel,
     Perihelion,
+    Siltglass,
 }
 impl Course {
     pub fn allows(self, mode: crate::sim::Mode) -> bool {
         use crate::sim::Mode;
         match self {
             Self::Standard => true,
+            Self::Siltglass => matches!(mode, Mode::Slipstream | Mode::Practice),
             Self::Perihelion => matches!(mode, Mode::Relay | Mode::Convoy),
             Self::Fusebox => matches!(mode, Mode::Break | Mode::Circuit),
             Self::Ravel => matches!(mode, Mode::Break | Mode::Slipstream),
@@ -39,17 +41,39 @@ impl Teams {
     pub fn on(self, course: Course) -> Option<Self> {
         let eligible = match course {
             Course::Standard => true,
+            Course::Siltglass => (2..=4).contains(&self.size()),
             Course::Perihelion => self.size() >= 32,
             Course::Fusebox => self.size() <= 2,
             Course::Ravel => (4..=8).contains(&self.size()),
         };
         eligible.then_some(Self(self.0, course))
     }
+    fn variants(self, mode: crate::sim::Mode) -> impl Iterator<Item = Self> {
+        [
+            Course::Fusebox,
+            Course::Ravel,
+            Course::Perihelion,
+            Course::Siltglass,
+        ]
+        .into_iter()
+        .filter(move |c| c.allows(mode))
+        .filter_map(move |c| self.on(c))
+    }
     pub fn alternate(self, mode: crate::sim::Mode) -> Option<Self> {
-        [Course::Fusebox, Course::Ravel, Course::Perihelion]
-            .into_iter()
-            .filter(|c| c.allows(mode))
-            .find_map(|c| self.on(c))
+        self.variants(mode).next()
+    }
+    /// Slipstream at four per side has two alternatives. Finish the entire
+    /// cycle instead of always returning to Standard after the first.
+    pub fn next_court(self, mode: crate::sim::Mode) -> Self {
+        if self.course() == Course::Standard {
+            return self.alternate(mode).unwrap_or(self);
+        }
+        let mut choices = self.variants(mode);
+        choices.find(|v| *v == self);
+        choices.next().unwrap_or_else(|| self.standard())
+    }
+    pub fn siltglass(self) -> bool {
+        self.1 == Course::Siltglass
     }
     pub fn perihelion(self) -> bool {
         self.1 == Course::Perihelion
@@ -106,6 +130,9 @@ impl Teams {
         Vec3::new(self.scale(), 1., self.scale())
     }
     pub fn court(self) -> &'static str {
+        if self.siltglass() {
+            return "Siltglass";
+        }
         if self.fusebox() {
             return "Fusebox";
         } else if self.ravel() {
@@ -129,7 +156,12 @@ impl Teams {
     }
     pub fn spawn(self, i: usize) -> Vec3 {
         let rank = i / 2;
-        let (x, z) = if self.ravel() {
+        let (x, z) = if self.siltglass() {
+            (
+                [-2.78, 2.78, -1., 1.][rank % 4],
+                if rank < 2 { 21.38 } else { 23.3 },
+            )
+        } else if self.ravel() {
             // Two offset tunnel mouths behind the launch ramps.
             let x = if rank % 4 < 2 { 13.73 } else { 16.15 };
             (

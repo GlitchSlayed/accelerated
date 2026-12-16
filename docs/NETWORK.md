@@ -115,3 +115,9 @@ To repeat the separate, opt-in tests from a checkout, finish the route run befor
 cargo --config 'profile.dev.package.accelerated.opt-level = 2' test --locked --no-default-features --test port count_transfers -- --ignored --nocapture --test-threads=4
 cargo --config 'profile.dev.package.accelerated.opt-level = 2' test --locked --no-default-features --test scale port_loopback -- --ignored --nocapture
 ```
+
+## ORB9: Siltglass
+
+Course ID `4` selects Siltglass. Online rooms require Slipstream with two to four players per side. Free Run uses the same collision plates offline with one runner. At 4v4, the court selector cycles Standard, Ravel, Siltglass and back to Standard. The 136-slot break table and packet layout remain the same size. Earlier clients do not understand the new course ID, so all peers need the same build.
+
+The paired loopback test removes a glass fin on the host. Both clients see the same missing panel, a clear diagonal and the adjacent continuous outer lane. [Traversal timings](MAPS.md) measure movement on the local fixed clock, not network latency.

@@ -57,11 +57,17 @@ Four ramps climb from the tunnels. Four more connect the high circuit to the low
 
 Follow the yellow track under the transfer bridge, or use the raised side steps and tether to take the upper lane. Each bridge quarter can break independently. Shutters interrupt the initial view between teams. [Seven courts: route diagrams and 14 skill lines](docs/MAPS.md) distinguishes the playable layouts from the remaining plans.
 
+![Siltglass: two sunken pans, the salt seams and the raised dry lanes](docs/media/siltglass.png)
+
+**Siltglass** is a Slipstream court for 2v2, 3v3 and 4v4. Use **M**, right bumper or **Court** on the playlist screen. At 4v4, cycle past Ravel. The salt-white seams mark the bottoms of the pans. Chain a slide hop through the middle or run along the outside of a lilac fin. If the fin breaks, its tether lets go, but the dry ledge beside it stays.
+
+Host with `--host --court siltglass --team-size 3`, or practice alone with `--mode free --court siltglass`. The [course notes](docs/MAPS.md) include measured route checks, not human lap times.
+
 ![Perihelion cargo courts, elevated charge rings and the covered transfer trench](docs/media/perihelion.png)
 
 **Perihelion** is an experimental 32v32 to 64v64 port for Phase Relay and Freight Relay. Choose one of those playlists at 32 or 64 per side, then press **M**, right bumper or **Court** on the touch layout. A native host can start a room with `--host --mode relay --court perihelion --team-size 32`. Switch to `--mode convoy` for vehicles.
 
-Carry the core through the trench. The two amber rings sit above the yard; follow a painted incline up, don't run underneath. If the supporting plate breaks, that ring drops to the floor until the plate returns. A pair of exposed side slipways, two roof crossings and two clear outer roads give an escort different ways out. All clients need the same ORB8 build. [Map notes](docs/MAPS.md) · [Room checks](docs/NETWORK.md#orb8-perihelion).
+Carry the core through the trench. The two amber rings sit above the yard; follow a painted incline up, don't run underneath. If the supporting plate breaks, that ring drops to the floor until the plate returns. A pair of exposed side slipways, two roof crossings and two clear outer roads give an escort different ways out. All clients need the same ORB9 build. [Map notes](docs/MAPS.md) · [Room checks](docs/NETWORK.md#orb8-perihelion).
 
 ## Pick a team size
 
@@ -155,7 +161,7 @@ Run `cargo run --profile preview --locked -- --host --mode circuit` or pick **Cl
 | 5 | Aureole | A delayed, bright single tag that can strip the carrier. |
 | 6 | Nocturne | A rose-lit energy katana. The windup ring warns opponents before the arc. |
 
-**Q** or controller West cycles the available rigs. Blue-green and orange traces show the crossing lines. A low shield prompts a warning; the shield recharges after a quiet interval. Device heat vents automatically. The server owns both vitality layers, tags, cover and possession. Use the same build on every peer. The current ORB8 protocol includes Perihelion; ORB7 clients cannot join it.
+**Q** or controller West cycles the available rigs. Blue-green and orange traces show the crossing lines. A low shield prompts a warning; the shield recharges after a quiet interval. Device heat vents automatically. The server owns both vitality layers, tags, cover and possession. Use the same build on every peer. The current ORB9 protocol includes Siltglass. Older clients cannot join it.
 
 Each light rig carries a working heat dial. Look for Glint’s ticket comb, the three raised fins on Chorus, or Aureole’s furnace arch. The small face next to your glove fills with the same heat shown in the HUD. Both warning segments turn red together.
 
@@ -187,6 +193,7 @@ cargo run --locked -- --mode circuit --view field-nocturne --capture night.png -
 cargo run --locked -- --mode circuit --view field-glint --capture counter.png --tick 172
 cargo run --locked -- --capture slam-frames --view cadence
 cargo run --locked -- --court ravel --team-size 8 --capture ravel.png --view arena --tick 158
+cargo run --locked -- --court siltglass --capture siltglass.png --view arena --tick 105
 cargo run --locked -- --court perihelion --team-size 32 --capture perihelion.png --view arena --tick 190
 cargo run --locked -- --capture sky.png --view sky
 cargo run --locked -- --court fusebox --mode circuit --capture fusebox.png --view arena --tick 122

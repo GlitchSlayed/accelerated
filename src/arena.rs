@@ -129,7 +129,9 @@ impl Arena {
         Self::stretch(Self::new(), stretch)
     }
     pub fn field(teams: crate::format::Teams) -> Self {
-        if teams.perihelion() {
+        if teams.siltglass() {
+            Self::stretch(Self::siltglass(), teams.stretch())
+        } else if teams.perihelion() {
             Self::stretch(Self::perihelion(), teams.stretch())
         } else if teams.ravel() {
             Self::stretch(Self::ravel(), teams.stretch())
@@ -138,6 +140,45 @@ impl Arena {
         } else {
             Self::scaled(teams.stretch())
         }
+    }
+    /// Keep every rail and fracture slot. The middle four lanes drop into
+    /// matching graded pans; the two outside lanes stay above the waterline.
+    /// A transverse hop reaches the dry lane. A missed jump still has a
+    /// continuous climb out along either end, with no invisible rescue plane.
+    pub fn siltglass() -> Self {
+        let mut a = Self::new();
+        for (i, t) in a.tiles.iter_mut().enumerate() {
+            let x = t.at.x.signum();
+            let z = t.at.z.signum();
+            let depth = t.at.z.abs();
+            let v = Vec3::new;
+            let (at, size) = match t.kind {
+                Kind::Deck if t.at.x.abs() < 12. && (depth == 9. || depth == 15.) => {
+                    // Half-seams at |z|=12 meet at the base. An ungraded
+                    // central island keeps the loose core off a sloping face.
+                    let sign = if depth == 9. { -z } else { z };
+                    t.grade = Vec3::Z * sign * 0.15;
+                    (v(t.at.x, -0.45, t.at.z), v(6., 0.9, 6.))
+                }
+                Kind::Pillar if depth == 12. => (v(x * 11.71, 1.472, 12. * z), v(0.52, 4.75, 7.28)),
+                Kind::Pillar if depth == 0. => (v(x * 2.65, 1.24, x * 6.85), v(1.12, 3.48, 5.18)),
+                Kind::Cover if depth == 6. => {
+                    (v(6.84 * x + 1.32 * z, 0.80, z * 13.33), v(2.16, 3.39, 3.51))
+                }
+                Kind::Cover => (v(2.064 * x, 1.34, 18.86 * z), v(4.128, 2.68, 1.112)),
+                Kind::Canopy if depth == 12. => {
+                    t.grade = -Vec3::Z * z * 0.245;
+                    (v(x * 8.59, 0.735, 3. * z), v(3.57, 1.47, 6.))
+                }
+                _ => continue,
+            };
+            t.at = at;
+            t.half = size * 0.5;
+            if t.grade != Vec3::ZERO {
+                a.ramps.push(i);
+            }
+        }
+        a
     }
     /// Reuse the perimeter and slot order. Only interior pieces change, so
     /// every anchor, fracture and rebuild continues to resolve by tile id.

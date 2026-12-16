@@ -30,7 +30,7 @@ const HELP: &str = "Accelerated // Orbitbreak
 
 Options:
   --team-size N                          1 to 64 per side (default: 3)
-  --court standard|fusebox|ravel|perihelion  Select a court, including the 32-64 port
+  --court standard|fusebox|ravel|perihelion|siltglass  Select a court, including the 32-64 port
   --touch                                Preview offline touch controls in landscape
   --venue floodwall|stadium                Select local venue artwork
   --mode break|relay|slip|circuit|convoy|free          Free Run is solo only
@@ -74,9 +74,10 @@ impl Options {
                         "fusebox" => Course::Fusebox,
                         "ravel" => Course::Ravel,
                         "perihelion" => Course::Perihelion,
+                        "siltglass" => Course::Siltglass,
                         _ => {
                             return Err(
-                                "Choose standard, fusebox, ravel or perihelion for --court.".into(),
+                                "Choose standard, fusebox, ravel, perihelion or siltglass for --court.".into(),
                             );
                         }
                     }
@@ -196,6 +197,8 @@ impl Options {
         }
         if !explicit_mode && course == Course::Perihelion {
             opt.mode = Mode::Relay;
+        } else if !explicit_mode && course == Course::Siltglass {
+            opt.mode = Mode::Slipstream;
         }
         if opt.touch && (opt.host || opt.join.is_some() || opt.headless || opt.sim || opt.bot) {
             return Err("Touch preview is for offline graphical sessions only.".into());
@@ -214,6 +217,7 @@ impl Options {
                 opt.teams = Teams::new(match course {
                     Course::Ravel => 4,
                     Course::Perihelion => 32,
+                    Course::Siltglass => 3,
                     _ => 2,
                 })
                 .unwrap();
@@ -221,7 +225,7 @@ impl Options {
             opt.teams = opt
                 .teams
                 .on(course)
-                .ok_or("Team sizes: Fusebox 1-2, Ravel 4-8, Perihelion 32-64.")?;
+                .ok_or("Team sizes: Fusebox 1-2, Ravel 4-8, Perihelion 32-64, Siltglass 2-4.")?;
         }
         Ok(opt)
     }

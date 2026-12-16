@@ -33,6 +33,8 @@ pub(crate) mod prism;
 pub(crate) mod pulse;
 #[path = "scene.rs"]
 pub(crate) mod scene;
+#[path = "silt.rs"]
+pub(crate) mod silt;
 #[path = "skate.rs"]
 pub(crate) mod skate;
 #[path = "sound.rs"]

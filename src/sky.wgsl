@@ -29,7 +29,35 @@ fn stream(x:vec2<f32>)->f32 {
     }
     return sum;
 }
+// Siltglass: a breaking maritime squall, with a low luminous gap between
+// the storm shelf and thin scalloped high clouds. Evaluated on a direction.
+fn salt_sky(d:vec3<f32>)->vec3<f32> {
+    let high=max(d.y,0.0);
+    let sun=normalize(vec3<f32>(0.33,0.31,-1.0));
+    let dot_sun=saturate(dot(d,sun));
+    let uv=d.xz/(high+0.128);
+    let far=stream(uv*vec2<f32>(1.33,1.6)+vec2<f32>(4.78,9.27));
+    let low=stream(uv*vec2<f32>(1.8,1.4)+vec2<f32>(0.91,far*0.65));
+    let rib=stream(uv*vec2<f32>(5.1,8.4));
+    let sea=vec3<f32>(0.12,0.22,0.292);
+    let horizon=vec3<f32>(1.08,0.892,0.75);
+    let zenith=vec3<f32>(0.047,0.112,0.242);
+    let sky=mix(horizon,zenith,pow(high,0.54));
+    let rim=pow(dot_sun,11.0);
+    let shelf=low*0.59+far*0.36+rib*0.16+0.127*d.x;
+    let cloud=smoothstep(0.38,0.58,shelf-0.115*rim);
+    let edge=1.0-smoothstep(0.0,0.143,abs(shelf-0.504-0.115*rim));
+    let ray=stream(vec2<f32>(d.x*28.0+high*5.3,d.z*1.37));
+    let haze=pow(1.0-high,2.6);
+    let wet=mix(vec3<f32>(0.062,0.091,0.152),vec3<f32>(0.481,0.468,0.585),saturate(low*1.18-rib*0.38));
+    var col=mix(sky,wet,cloud);
+    col+=vec3<f32>(1.0,0.87,0.771)*(1.63*edge*rim+0.33*haze*ray);
+    col+=vec3<f32>(1.0,0.71,0.493)*(pow(dot_sun,35.0)*0.938+pow(dot_sun,353.0)*2.5+smoothstep(0.99971,0.99980,dot_sun)*8.2)*(1.0-cloud*0.87);
+    return mix(sea,col,smoothstep(-0.063,0.05,d.y));
+}
+
 fn ceiling(d:vec3<f32>)->vec3<f32> {
+    if mood.z>0.5 { return salt_sky(d); }
     let blue=mood.x;
     let port=mood.y;
     let up=max(d.y,0.0);
@@ -90,7 +118,19 @@ fn ceiling(d:vec3<f32>)->vec3<f32> {
     col+=warm*(0.68*pow(mu,260.0)+4.05*pow(mu,2840.0)+7.28*smoothstep(0.99982,0.9999,mu))*(1.0-fog*0.92);
     return mix(dusk*0.42,col,smoothstep(-0.052,0.047,d.y));
 }
+// Small crosswind glints over long swells below the drain deck. This
+// surface is scenery only, well below the court's recovery threshold.
+fn basin(xz:vec2<f32>)->vec3<f32> {
+    let broad=field(xz*vec2<f32>(0.067,0.109));
+    let crests=field(xz*vec2<f32>(0.87,5.44)+vec2<f32>(0.0,broad*6.2));
+    let ripple=field(xz*vec2<f32>(0.18,1.78)+vec2<f32>(broad*3.5,0.0));
+    let glint=smoothstep(0.7,0.89,crests*0.37+ripple*0.48+broad*0.24);
+    let deep=mix(vec3<f32>(0.025,0.07,0.094),vec3<f32>(0.138,0.243,0.272),0.37*crests+0.47*broad);
+    let shine=vec3<f32>(0.84,0.808,0.706)*glint*mix(0.18,0.84,smoothstep(-37.0,15.0,xz.x));
+    return mix(deep+shine,vec3<f32>(0.12,0.22,0.292),smoothstep(34.0,138.0,length(xz)));
+}
 @fragment
 fn fragment(in:VertexOutput)->@location(0) vec4<f32>{
+    if mood.w>0.5 {return vec4<f32>(basin(in.world_position.xz),1.0);}
     return vec4<f32>(ceiling(-normalize(in.world_normal)),1.0);
 }

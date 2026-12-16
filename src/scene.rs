@@ -35,6 +35,7 @@ pub enum Venue {
     Floodwall,
     Stadium,
     Perihelion,
+    Siltglass,
 }
 #[derive(Component, Clone, Copy)]
 pub enum Part {
@@ -44,6 +45,7 @@ pub enum Part {
     Echo(usize, usize),
     Board(usize, u8),
     Dome(Venue),
+    Ocean,
     Bay,
     Goal(usize),
     Ribbon(usize, usize),
@@ -180,13 +182,25 @@ pub fn setup(
         },
         Transform::default(),
     ));
-    for site in [Venue::Floodwall, Venue::Stadium, Venue::Perihelion] {
+    commands.spawn((
+        Part::Ocean,
+        Mesh3d(meshes.add(Plane3d::default().mesh().size(456., 456.))),
+        MeshMaterial3d(skies.add(crate::horizon::Horizon { mood: Vec4::W })),
+        NotShadowCaster,
+    ));
+    for site in [
+        Venue::Floodwall,
+        Venue::Stadium,
+        Venue::Perihelion,
+        Venue::Siltglass,
+    ] {
         commands.spawn((
             Part::Dome(site),
             Mesh3d(meshes.add(crate::viaduct::atmosphere())),
             MeshMaterial3d(skies.add(crate::horizon::Horizon {
                 mood: match site {
                     Venue::Stadium => Vec4::X,
+                    Venue::Siltglass => Vec4::Z,
                     Venue::Perihelion => Vec4::Y,
                     Venue::Floodwall => Vec4::ZERO,
                 },
@@ -199,6 +213,7 @@ pub fn setup(
                 meshes.add(
                     match site {
                         Venue::Stadium => crate::stadium::bowl(),
+                        Venue::Siltglass => crate::silt::coast(),
                         Venue::Perihelion => crate::port::skyline(),
                         Venue::Floodwall => art::sky(),
                     }
@@ -288,6 +303,17 @@ pub fn setup(
         spawn(
             Part::Tile(i, Course::Perihelion),
             meshes.add(crate::port::tile(*tile).cast_at(tile.at)),
+            true,
+        );
+    }
+    for (i, tile) in accelerated::arena::Arena::siltglass()
+        .tiles
+        .iter()
+        .enumerate()
+    {
+        spawn(
+            Part::Tile(i, Course::Siltglass),
+            meshes.add(crate::silt::tile(*tile).cast_at(tile.at)),
             true,
         );
     }
@@ -486,6 +512,11 @@ fn viewpoint(s: &mut Session, g: &Match, dt: f32) -> Transform {
         return Transform::from_translation(v(12.77, 18.4, 21.84) * g.field().scale())
             .looking_at(v(-1.64, 0.65, -2.12), Vec3::Y);
     }
+    if s.view == View::Arena && g.teams.siltglass() {
+        s.fov = 1.191;
+        return Transform::from_translation(v(12.84, 24.92, 24.8) * g.field().scale())
+            .looking_at(v(-2.37, 0., -2.91), Vec3::Y);
+    }
     if s.view == View::Arena && g.teams.perihelion() {
         s.fov = 1.19;
         return Transform::from_translation(v(7.4, 18.8, 27.2) * g.field().scale())
@@ -568,18 +599,27 @@ pub fn venue(
     g: Res<Match>,
     mut ambient: ResMut<AmbientLight>,
     mut lamps: Query<&mut DirectionalLight>,
-    mut last: Local<Option<bool>>,
+    mut last: Local<Option<(bool, bool)>>,
 ) {
-    let stadium = (s.stadium || g.teams.ravel()) && !g.teams.perihelion();
-    if *last == Some(stadium) {
+    let stadium = (s.stadium || g.teams.ravel()) && !g.teams.perihelion() && !g.teams.siltglass();
+    let salt = g.teams.siltglass();
+    if *last == Some((stadium, salt)) {
         return;
     }
-    *last = Some(stadium);
-    ambient.brightness = if stadium { 205. } else { 146. };
+    *last = Some((stadium, salt));
+    ambient.brightness = if salt {
+        256.
+    } else if stadium {
+        205.
+    } else {
+        146.
+    };
     for mut light in &mut lamps {
         light.illuminance = match (stadium, light.color == rgb(0xffcf9d)) {
             (true, true) => 5290.,
             (true, false) => 5680.,
+            (false, true) if salt => 9700.,
+            (false, false) if salt => 4350.,
             (false, true) => 10500.,
             (false, false) => 2550.,
         }
@@ -608,8 +648,10 @@ pub fn sync(
         time.delta_secs().min(0.08)
     };
     let studio = s.lobby() || s.view.studio();
-    let stadium = (s.stadium || g.teams.ravel()) && !g.teams.perihelion();
-    let site = if g.teams.perihelion() {
+    let stadium = (s.stadium || g.teams.ravel()) && !g.teams.perihelion() && !g.teams.siltglass();
+    let site = if g.teams.siltglass() {
+        Venue::Siltglass
+    } else if g.teams.perihelion() {
         Venue::Perihelion
     } else if stadium {
         Venue::Stadium
@@ -674,6 +716,8 @@ pub fn sync(
                             .with_scale(v(radius, (1. - u) * 1.23, radius)),
                     )
                 }),
+            Part::Ocean => (!studio && site == Venue::Siltglass)
+                .then(|| Transform::from_xyz(0., -7.12 * g.field().scale().max(1.), 0.)),
             Part::Dome(which) => (!studio && which == site).then(|| {
                 Transform::from_translation(s.camera.translation)
                     .with_scale(Vec3::splat(g.field().scale().max(1.)))

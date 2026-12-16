@@ -641,20 +641,14 @@ fn advance(
                 s.front
                     .navigate(nav, &mut s.selected, &mut s.sensitivity, &mut s.smoothing)
             };
-            use accelerated::format::Course;
             if !s.front.teams.course().allows(s.selected) {
                 s.front.teams = s.front.teams.standard();
             }
             if (hit(KeyCode::KeyM) || tapped(G::RightTrigger))
                 && !s.hints
                 && matches!(s.front.panel, Panel::Home | Panel::Playlists | Panel::Host)
-                && let Some(alt) = s.front.teams.alternate(s.selected)
             {
-                s.front.teams = if s.front.teams.course() != Course::Standard {
-                    s.front.teams.standard()
-                } else {
-                    alt
-                };
+                s.front.teams = s.front.teams.next_court(s.selected);
             }
             if old != s.selected || before_teams != s.front.teams {
                 s.front.page = 0;

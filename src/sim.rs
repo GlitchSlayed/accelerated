@@ -444,7 +444,7 @@ impl Match {
         Self::with_teams(mode, Teams::default())
     }
     pub fn with_teams(mode: Mode, teams: Teams) -> Self {
-        let teams = if mode == Mode::Practice {
+        let teams = if mode == Mode::Practice && !teams.siltglass() {
             Teams::default()
         } else if !teams.course().allows(mode) {
             teams.standard()
@@ -727,6 +727,38 @@ impl Match {
                 destination = v(side_sign * 13.71, attack(side) * 16.8);
             } else if x.abs() > 3.25 && z * attack(side) < 11.8 && r.p.y < 3.95 {
                 destination = v(side_sign * 5.6, attack(side) * 13.35);
+            }
+        }
+        if self.teams.siltglass() {
+            // Keep the short and long lines distinct until the last baffle.
+            // A carrier returning through the spillway goes around the lip
+            // before turning back to the gate, not through a solid shutter.
+            let k = self.teams.scale();
+            let end = r.p.z.signum();
+            let depth = r.p.z.abs() / k;
+            let across = r.p.x * end / k;
+            let goal = destination.z * end / k;
+            let v = |x: f32, z: f32| Vec3::new(end * x * k, 1., end * z * k);
+            let outside = across < 0.;
+            let line = if outside { -8.76 } else { 5.45 };
+            if depth > 17.65 && goal < 17. {
+                destination = if across.abs() < 4.93 {
+                    v(line, 20.64)
+                } else {
+                    v(line, 10.3)
+                };
+            } else if depth > 9. && goal < 6. {
+                destination = if outside {
+                    v(-8.9, 5.37)
+                } else {
+                    v(4.93, 4.03)
+                };
+            } else if goal > 20. && (4.15..19.87).contains(&depth) {
+                destination = if depth < 11.95 {
+                    v(line, 14.4)
+                } else {
+                    v(line, 21.18)
+                };
             }
         }
         if self.teams.ravel() {
