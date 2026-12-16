@@ -7,6 +7,7 @@ on:
       - "tests/**"
       - "Cargo.toml"
       - "Cargo.lock"
+      - ".github/workflows/arena.yml"
   pull_request:
   workflow_dispatch:
 permissions:
@@ -33,6 +34,10 @@ jobs:
       - name: Install Rust
         run: rustup toolchain install stable --profile minimal --component rustfmt,clippy
       - run: cargo +stable fmt --all -- --check
+      - name: Verify lockfile against the public crates.io index
+        run: |
+          cargo +stable metadata --format-version=1 --filter-platform x86_64-unknown-linux-gnu > /dev/null
+          git diff --exit-code -- Cargo.lock
       - run: cargo +stable clippy --locked --all-targets -- -D warnings
       - run: cargo +stable test --locked
       - run: cargo +stable build --locked
