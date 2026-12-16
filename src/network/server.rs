@@ -46,6 +46,8 @@ impl Peer {
                 aim: input.aim,
                 slide: input.slide,
                 grapple: input.grapple,
+                trigger: input.trigger,
+                focus: input.focus,
                 ..Default::default()
             };
             input

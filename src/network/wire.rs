@@ -139,7 +139,7 @@ pub(super) fn pack_intent(intent: &Intent, key: &RoomKey) -> Vec<u8> {
         w.vec(i.wish, DIR);
         let mut flags = 0;
         for (k, enabled) in [
-            i.jump, i.slide, i.grapple, i.dash, i.strike, i.pass, i.switch,
+            i.jump, i.slide, i.grapple, i.dash, i.strike, i.pass, i.switch, i.trigger,
         ]
         .iter()
         .enumerate()
@@ -147,6 +147,7 @@ pub(super) fn pack_intent(intent: &Intent, key: &RoomKey) -> Vec<u8> {
             flags |= u8::from(*enabled) << k;
         }
         w.u8(flags);
+        w.u8(i.slot.min(6) | (u8::from(i.focus) << 7));
     }
     w.sign(key)
 }
@@ -171,7 +172,14 @@ pub(super) fn unpack_intent(bytes: &[u8], key: &RoomKey) -> Option<Intent> {
         let aim = r.vec(DIR)?.normalize_or_zero();
         let wish = r.vec(DIR)?.clamp_length_max(1.);
         let f = r.u8()?;
+        let extra = r.u8()?;
+        if extra & 127 > 6 {
+            return None;
+        }
         let input = Input {
+            slot: extra & 127,
+            focus: extra & 128 != 0,
+            trigger: f & 128 != 0,
             aim,
             wish,
             jump: f & 1 != 0,
@@ -216,6 +224,19 @@ fn write_runner(w: &mut W, r: &Runner) {
     }
     w.u8(flags);
     w.u8(r.chain);
+    w.u8(r.rig as u8);
+    let c = r.rhythm;
+    for byte in [
+        c.heat,
+        c.wind,
+        c.beats,
+        c.flash,
+        c.sequence,
+        u8::from(c.focus),
+    ] {
+        w.u8(byte);
+    }
+    w.u16(c.confirm);
     w.index(r.hook.map(|h| h.tile));
     if let Some(h) = r.hook {
         w.vec(h.at, POS);
@@ -255,12 +276,22 @@ fn read_runner(rd: &mut R<'_>, r: &mut Runner, tile_count: usize) -> Option<()> 
     r.aim = rd.vec(DIR)?.normalize_or_zero();
     r.surface = rd.vec(DIR)?;
     let f = rd.u8()?;
-    r.rig = if f & 1 != 0 { Rig::Shear } else { Rig::Pulse };
+
     r.wall_running = f & 2 != 0;
     r.grounded = f & 4 != 0;
     r.can_air_jump = f & 8 != 0;
     r.duck = f & 16 != 0;
     r.chain = rd.u8()?;
+    r.rig = Rig::from_index(rd.u8()?)?;
+    r.rhythm = crate::circuit::Rhythm {
+        heat: rd.u8()?,
+        wind: rd.u8()?,
+        beats: rd.u8()?,
+        flash: rd.u8()?,
+        sequence: rd.u8()?,
+        focus: rd.u8()? != 0,
+        confirm: rd.u16()?,
+    };
     if let Some(tile) = rd.index(tile_count)? {
         r.hook = Some(Hook {
             tile,
@@ -373,12 +404,13 @@ fn write_remote(w: &mut W, g: &Match, j: usize) {
     for a in p.aim.to_array() {
         w.u8((a * 127.).round() as i8 as u8);
     }
-    let flags = u8::from(p.rig == Rig::Shear)
+    let flags = (p.rig as u8) << 5
         | (u8::from(p.wall_running) << 1)
         | (u8::from(p.grounded) << 2)
         | (u8::from(p.duck) << 3)
         | (u8::from(p.hook.is_some()) << 4);
     w.u8(flags);
+    w.u8(p.rhythm.wind);
     w.u8((p.down * 50.).ceil() as u8);
     w.u8((p.shield * 255.).round() as u8);
     w.u8((p.swing * 240.).round() as u8);
@@ -399,11 +431,8 @@ fn read_remote(r: &mut R<'_>, g: &mut Match, j: usize) -> Option<()> {
     )
     .normalize_or_zero();
     let flags = r.u8()?;
-    p.rig = if flags & 1 == 0 {
-        Rig::Pulse
-    } else {
-        Rig::Shear
-    };
+    p.rig = Rig::from_index(flags >> 5)?;
+    p.rhythm.wind = r.u8()?;
     p.wall_running = flags & 2 != 0;
     p.grounded = flags & 4 != 0;
     p.duck = flags & 8 != 0;
@@ -436,6 +465,7 @@ pub(super) fn pack_snapshot(g: &Match, h: Header, key: &RoomKey) -> Vec<u8> {
         Mode::Relay => 1,
         Mode::Slipstream => 2,
         Mode::Practice => 3,
+        Mode::Circuit => 4,
     });
     w.u64(g.tick);
     w.u8(g.score[0]);
@@ -474,6 +504,13 @@ pub(super) fn pack_snapshot(g: &Match, h: Header, key: &RoomKey) -> Vec<u8> {
         w.quant(b.radius, SEC);
         w.u8(b.side as u8);
     }
+    w.u8(g.ribbons.len().min(4) as u8);
+    for b in g.ribbons.iter().rev().take(4) {
+        w.vec(b.start, POS);
+        w.vec(b.end, POS);
+        w.u8((b.age * 240.).round() as u8);
+        w.u8((b.rig as u8) << 1 | b.side as u8);
+    }
     w.sign(key)
 }
 pub(super) fn unpack_snapshot(bytes: &[u8], key: &RoomKey) -> Option<Snapshot> {
@@ -500,6 +537,7 @@ pub(super) fn unpack_snapshot(bytes: &[u8], key: &RoomKey) -> Option<Snapshot> {
             0 => Mode::Break,
             1 => Mode::Relay,
             2 => Mode::Slipstream,
+            4 => Mode::Circuit,
             _ => return None,
         },
         teams,
@@ -555,6 +593,23 @@ pub(super) fn unpack_snapshot(bytes: &[u8], key: &RoomKey) -> Option<Snapshot> {
         }
         g.impacts.push(Burst { p, t, radius, side });
     }
+    let count = r.u8()?;
+    if count > 4 {
+        return None;
+    }
+    for _ in 0..count {
+        let start = r.vec(POS)?;
+        let end = r.vec(POS)?;
+        let age = r.u8()? as f32 / 240.;
+        let tag = r.u8()?;
+        g.ribbons.push(crate::circuit::Ribbon {
+            start,
+            end,
+            age,
+            side: (tag & 1) as usize,
+            rig: Rig::from_index(tag >> 1)?,
+        });
+    }
     r.0.is_empty().then_some(Snapshot {
         session,
         tick,
@@ -589,6 +644,15 @@ mod tests {
                 t: 0.12,
                 radius: 4.,
                 side: i % 2,
+            });
+        }
+        for n in 0..8 {
+            g.ribbons.push(crate::circuit::Ribbon {
+                start: Vec3::Y,
+                end: Vec3::X,
+                age: 0.02,
+                rig: Rig::Chorus,
+                side: n % 2,
             });
         }
         g.ball.holder = Some(127);

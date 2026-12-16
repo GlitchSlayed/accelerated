@@ -210,13 +210,19 @@ pub fn run(options: Options) -> io::Result<()> {
     } else if let Some(invite) = options.join.as_ref() {
         s.join(&mut game, invite)?;
     } else if options.demo || options.capture.is_some() {
-        if options.view == "wardrobe" {
+        if matches!(options.view.as_str(), "wardrobe" | "nocturne") {
             s.front.focus(Panel::Kit, 1);
             s.front.slot = 0;
             s.front.preview = 2;
             s.front.suit = accelerated::equipment::Suit::preset(2);
             s.front.turn = 0;
             s.front.rig = accelerated::sim::Rig::Shear;
+            if options.view == "nocturne" {
+                s.front.focus(Panel::Kit, 3);
+                s.front.suit = accelerated::equipment::Suit::preset(1);
+                s.front.preview = 1;
+                s.front.rig = accelerated::sim::Rig::Nocturne;
+            }
         } else if options.view != "menu" {
             s.enter(&mut game);
             s.demo = options.demo;
@@ -418,6 +424,7 @@ fn advance(
                     KeyCode::Digit2,
                     KeyCode::Digit3,
                     KeyCode::Digit4,
+                    KeyCode::Digit5,
                 ]
                 .into_iter()
                 .position(hit),
@@ -555,6 +562,21 @@ fn advance(
             || pushed(G::LeftTrigger2)
             || pushed(G::LeftTrigger);
         s.held.pass |= hit(KeyCode::KeyF) || tapped(G::North);
+        s.held.focus = held(KeyCode::KeyZ) || pushed(G::RightThumb);
+        s.held.trigger = mouse.pressed(MouseButton::Left) || pushed(G::RightTrigger2);
+        if let Some(k) = [
+            KeyCode::Digit1,
+            KeyCode::Digit2,
+            KeyCode::Digit3,
+            KeyCode::Digit4,
+            KeyCode::Digit5,
+            KeyCode::Digit6,
+        ]
+        .into_iter()
+        .position(hit)
+        {
+            s.held.slot = k as u8 + 1;
+        }
         s.held.strike |= click || tapped(G::RightTrigger2) || tapped(G::RightTrigger);
     }
     s.accumulator += dt;
@@ -574,6 +596,7 @@ fn advance(
         s.held.jump = false;
         s.held.dash = false;
         s.held.switch = false;
+        s.held.slot = 0;
         s.held.pass = false;
         s.held.strike = false;
     }

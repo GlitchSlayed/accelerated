@@ -2,7 +2,7 @@ use crate::{
     game::{Screen, Session, View},
     geo::*,
 };
-use accelerated::sim::{Match, Mode, Rig, flat, team};
+use accelerated::sim::{Match, Mode, flat, team};
 use bevy::prelude::*;
 
 #[derive(Clone, Copy, PartialEq)]
@@ -378,7 +378,7 @@ pub fn setup(mut c: Commands, mut images: ResMut<Assets<Image>>) {
         [306., 213.],
         17.,
         white,
-        "WASD          Move, steer, run along a wall in the air\nSPACE         Jump, air jump or kick off a wall\nSHIFT         Burst in your movement direction\nRMB / E       Hold to grapple; release to sling\nCTRL / C      Slide. Jump while sliding in Slipstream\nLMB           Strike, or throw a held core\nQ / F         Change rig / pass the core\nTAB / ESC     Scoreboard / pause and room details\nPGUP / PGDN   Turn roster or scoreboard pages\n[ ]           Mouse sensitivity\nF2 / F3       Camera movement / HUD\nF9            Save a screenshot",
+        "WASD          Move, steer, run along a wall in the air\nSPACE         Jump, air jump or kick off a wall\nSHIFT         Burst in your movement direction\nRMB / E       Hold to grapple; release to sling\nCTRL / C      Slide. Jump while sliding in Slipstream\nLMB           Strike, or throw a held core\nQ / F         Cycle rig / pass core. 1-6 choose a rig\nZ             Focus in Closed Circuit or Free Run\nTAB / ESC     Scoreboard / pause and room details\nPGUP / PGDN   Turn roster or scoreboard pages\n[ ]           Mouse sensitivity\nF2 / F3       Camera movement / HUD\nF9            Save a screenshot",
         false,
     );
     label(
@@ -472,6 +472,13 @@ pub fn sync(
         use Item::*;
         let value = match h.item {
             Static => None,
+            Maker if s.front.row == 3 => Some(format!(
+                "{}   /   {}    RIG {:02} OF 06",
+                s.front.rig.title(),
+                s.front.rig.story().0,
+                s.front.rig as usize + 1
+            )),
+            LoreText if s.front.row == 3 => Some(wrap(s.front.rig.story().1, 67)),
             Maker => {
                 let e = s.front.suit.selected(s.front.slot);
                 Some(format!(
@@ -665,16 +672,19 @@ Settings apply for this session."
                     "AIRBORNE".into()
                 })
             }
-            Gear => Some(
-                if carrying {
-                    "CORE   /   LMB PASS"
-                } else if me.rig == Rig::Pulse {
-                    "PULSE   /   Q SWAP"
-                } else {
-                    "SHEAR   /   Q SWAP"
-                }
-                .into(),
-            ),
+            Gear => Some(if carrying {
+                "CORE   /   LMB PASS".into()
+            } else if me.rhythm.wind > 0 {
+                format!("{} / WINDUP", me.rig.title())
+            } else if me.rig.emitter() {
+                format!(
+                    "{} / {}% HEAT",
+                    me.rig.title(),
+                    me.rhythm.heat as u16 * 100 / 255
+                )
+            } else {
+                format!("{}  /  Q SWAP", me.rig.title())
+            }),
             Charges => {
                 let state = |t: f32| {
                     if t > 0. {
@@ -760,6 +770,10 @@ Settings apply for this session."
                 }
                 col = if attacking { accent(side) } else { GOLD };
                 Some(format!("{}  {:.0}m", bearing, d.length()))
+            }
+            Banner if me.down <= 0. && me.rhythm.heat >= 215 => Some("VENTING".into()),
+            Banner if me.down <= 0. && me.shield < 0.21 && me.recover > 0. => {
+                Some("LOW SHIELD".into())
             }
             Banner => Some(if me.down > 0. {
                 format!("REPRINT IN  {:.1}", me.down)

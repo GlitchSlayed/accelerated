@@ -569,6 +569,9 @@ pub fn core() -> Model {
 
 // A folded resonator, not a conventional hammer: a floating bead between two ceramic flywheels.
 pub fn gear(rig: Rig, side: usize) -> Model {
+    if rig.emitter() || rig == Rig::Nocturne {
+        return crate::finish::instrument(side, rig);
+    }
     let mut m = Model::default();
     let c = accent(side);
     m.beam(v(0., -0.27, 0.), v(0., 0.45, 0.), 0.074, 0.07, BLACK, 1.);
@@ -709,6 +712,7 @@ pub fn gear(rig: Rig, side: usize) -> Model {
             m.beam(v(0., 0.31, 0.), v(0., 0.5, 0.114), 0.098, 0.1, BLACK, 1.);
             m.ring(v(0., 0.353, -0.081), Vec3::X, 0.094, 0.04, GOLD, 3.);
         }
+        _ => unreachable!(),
     }
     crate::finish::tool(&mut m, side, rig);
     m

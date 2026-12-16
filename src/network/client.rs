@@ -42,7 +42,8 @@ fn predict(g: &mut Match, slot: usize, i: Input) {
     let has = g.ball.holder == Some(slot);
     let player = &mut g.runners[slot];
     player.step(&g.arena, i, g.mode, has);
-    if !has && i.strike && player.strike_cd <= 0. {
+    player.cue(i, g.mode, has);
+    if !has && i.strike && player.strike_cd <= 0. && matches!(player.rig, Rig::Pulse | Rig::Shear) {
         let pulse = player.rig == Rig::Pulse;
         player.swing = if pulse { 0.44 } else { 0.28 };
         player.strike_cd = if pulse { 1.02 } else { 0.49 };
@@ -247,7 +248,10 @@ impl Client {
                 next.hurt_marker = 0.32;
                 next.shake = 0.16;
             }
-            if previous.tags < next.stats[i].tags || previous.takeaways < next.stats[i].takeaways {
+            if old.rhythm.confirm != next.runners[i].rhythm.confirm
+                || previous.tags < next.stats[i].tags
+                || previous.takeaways < next.stats[i].takeaways
+            {
                 next.hit_marker = 0.21;
             }
             if old_score != next.score {
@@ -281,6 +285,7 @@ impl Client {
             || input.jump
             || input.dash
             || input.switch
+            || input.slot != 0
             || input.pass
             || input.strike
         {
@@ -300,6 +305,10 @@ impl Client {
         g.ball.pos = self.start_ball.lerp(self.end_ball, self.alpha);
         self.offset *= 0.8;
         g.arena.advance_debris();
+        for ribbon in &mut g.ribbons {
+            ribbon.age += DT;
+        }
+        g.ribbons.retain(|b| b.age < 0.095);
         for t in [
             &mut g.hurt_marker,
             &mut g.hit_marker,

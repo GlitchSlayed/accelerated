@@ -3,7 +3,13 @@ use accelerated::equipment::{CATALOG, SLOTS, Suit};
 use accelerated::sim::{Mode, Rig};
 use bevy::prelude::*;
 
-pub const MODES: [Mode; 4] = [Mode::Break, Mode::Relay, Mode::Slipstream, Mode::Practice];
+pub const MODES: [Mode; 5] = [
+    Mode::Break,
+    Mode::Relay,
+    Mode::Slipstream,
+    Mode::Circuit,
+    Mode::Practice,
+];
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum Panel {
     #[default]
@@ -93,14 +99,7 @@ impl Front {
                 rows[0] = format!("Category   < {} >", CATALOG[self.slot].title);
                 rows[1] = format!("Part       < {} >", self.suit.selected(self.slot).name);
                 rows[2] = format!("Preset     < {} >", ["Kite", "Latch", "Wisp"][self.preview]);
-                rows[3] = format!(
-                    "Inspect    < {} >",
-                    if self.rig == Rig::Pulse {
-                        "Pulse"
-                    } else {
-                        "Shear"
-                    }
-                );
+                rows[3] = format!("Inspect    < {} >", self.rig.title());
                 rows[4] = "Save loadout".into();
                 rows[5] = "Back".into();
             }
@@ -206,11 +205,8 @@ impl Front {
                     self.suit = Suit::preset(self.preview);
                 }
                 3 => {
-                    self.rig = if self.rig == Rig::Pulse {
-                        Rig::Shear
-                    } else {
-                        Rig::Pulse
-                    }
+                    self.rig =
+                        accelerated::circuit::RIGS[(self.rig as i32 + dir).rem_euclid(6) as usize]
                 }
                 4 => {
                     if activate {

@@ -43,10 +43,10 @@ const HELP: &str = "Accelerated // Orbitbreak
 
 Options:
   --team-size N                          1 to 64 per side (default: 3)
-  --mode break|relay|slip|free          Free Run is solo only
+  --mode break|relay|slip|circuit|free          Free Run is solo only
   --bind IP:PORT                         Default 0.0.0.0:38130 for --host and --server
   --seconds N                            Limit --bot or --simulate duration
-  --view play|arena|kit|menu|wardrobe             Set the capture view
+  --view play|arena|kit|menu|wardrobe|nocturne             Set the capture view
   --tick N                               Advance a capture to simulation tick N";
 #[derive(Default)]
 struct Options {
@@ -83,8 +83,13 @@ impl Options {
                         "break" => Mode::Break,
                         "relay" => Mode::Relay,
                         "slip" => Mode::Slipstream,
+                        "circuit" => Mode::Circuit,
                         "free" => Mode::Practice,
-                        _ => return Err("Unknown mode. Choose break, relay, slip, or free.".into()),
+                        _ => {
+                            return Err(
+                                "Unknown mode. Choose break, relay, slip, circuit, or free.".into(),
+                            );
+                        }
                     }
                 }
                 "--team-size" => {
@@ -130,7 +135,7 @@ impl Options {
                     opt.view = arg()?;
                     if !matches!(
                         opt.view.as_str(),
-                        "play" | "arena" | "kit" | "menu" | "wardrobe"
+                        "play" | "arena" | "kit" | "menu" | "wardrobe" | "nocturne"
                     ) {
                         return Err("Unknown capture view".into());
                     }

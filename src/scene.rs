@@ -27,6 +27,8 @@ pub enum Part {
     Tile(usize),
     Sky,
     Goal(usize),
+    Ribbon(usize, usize),
+    Wind(usize),
     Body(usize),
     Leg(usize, f32),
     Rig(usize, Rig),
@@ -175,10 +177,17 @@ pub fn setup(
         for i in (side..SHARD_LIMIT).step_by(2) {
             spawn(Part::Fragment(i), shard.clone(), true);
         }
-        let pulse = meshes.add(art::gear(Rig::Pulse, side).finish());
-        let shear = meshes.add(art::gear(Rig::Shear, side).finish());
-        spawn(Part::Equipped(Rig::Pulse, side), pulse.clone(), true);
-        spawn(Part::Equipped(Rig::Shear, side), shear.clone(), true);
+        let kits =
+            accelerated::circuit::RIGS.map(|rig| (rig, meshes.add(art::gear(rig, side).finish())));
+        for (rig, h) in &kits {
+            spawn(Part::Equipped(*rig, side), h.clone(), true);
+        }
+        let mut trace = Model::default();
+        trace.glow(Vec3::ZERO, Vec3::NEG_Z, 0.025, accent(side));
+        let trace = meshes.add(trace.finish());
+        for k in 0..20 {
+            spawn(Part::Ribbon(k, side), trace.clone(), false);
+        }
         let base = accelerated::equipment::Suit::default();
         let body = meshes.add(crate::finish::distant_body(side, base).finish());
         let leg = meshes.add(crate::finish::distant_leg(side, 1., base).finish());
@@ -188,8 +197,10 @@ pub fn setup(
             for sign in [-1., 1.] {
                 spawn(Part::Leg(i, sign), leg.clone(), true);
             }
-            spawn(Part::Rig(i, Rig::Pulse), pulse.clone(), true);
-            spawn(Part::Rig(i, Rig::Shear), shear.clone(), true);
+            for (rig, h) in &kits {
+                spawn(Part::Rig(i, *rig), h.clone(), true);
+            }
+            spawn(Part::Wind(i), shock.clone(), false);
         }
     }
 }
@@ -252,7 +263,9 @@ fn viewpoint(s: &mut Session, g: &Match, dt: f32) -> Transform {
     let lerp = (dt * 12.).min(1.);
     s.roll += (wall_roll - s.roll) * lerp;
     s.eye += ((r.eye().y - r.p.y) - s.eye) * lerp;
-    s.fov += ((74. + s.front.fov_steps as f32 * 4.).to_radians() + 0.165 * (speed / 28.).min(1.)
+    let focus = if r.rhythm.focus { 20. } else { 0. };
+    s.fov += ((74. - focus + s.front.fov_steps as f32 * 4.).to_radians()
+        + 0.165 * (speed / 28.).min(1.)
         - s.fov)
         * lerp;
     s.bob += dt * speed * 1.17;
@@ -333,6 +346,22 @@ pub fn sync(
         if sign < 0. && !carrying && me.hook.is_none() {
             p.y -= 0.122;
         }
+        if me.rig.emitter() && !carrying && sign > 0. {
+            let kick = me.rhythm.flash as f32 / 9.;
+            let focus = if me.rhythm.focus { 1. } else { 0. };
+            p.x = 0.365 - 0.34 * focus;
+            p.y = -0.422 + 0.102 * focus + 0.033 * kick;
+            p.z = -0.853 + 0.083 * kick;
+            return s.camera
+                * Transform::from_translation(p * 0.33)
+                    .with_rotation(Quat::from_euler(
+                        EulerRot::YXZ,
+                        0.19 * (1. - focus),
+                        0.11 + kick * 0.069,
+                        -0.061 * (1. - focus),
+                    ))
+                    .with_scale(Vec3::splat(0.33));
+        }
         let q = Quat::from_euler(
             EulerRot::YXZ,
             0.13 * sign,
@@ -379,6 +408,23 @@ pub fn sync(
                     }
                 })
                 .map(|base| {
+                    if rig == Rig::Nocturne && s.lobby() {
+                        return base
+                            * Transform::from_xyz(0.269, 1.12, -0.383)
+                                .with_rotation(Quat::from_euler(EulerRot::YXZ, 0.41, 0.51, -2.37))
+                                .with_scale(Vec3::splat(0.76));
+                    }
+                    if rig.emitter() {
+                        return base
+                            * Transform::from_xyz(0.217, 1.107, -0.379)
+                                .with_rotation(Quat::from_euler(
+                                    EulerRot::YXZ,
+                                    if s.lobby() { -1.09 } else { -0.115 },
+                                    -0.032,
+                                    -0.03,
+                                ))
+                                .with_scale(Vec3::splat(0.78));
+                    }
                     if s.lobby() || s.view == View::Kit {
                         return base
                             * Transform::from_xyz(0.269, 1.12, -0.383)
@@ -389,6 +435,41 @@ pub fn sync(
                     base * Transform::from_xyz(0.269, 1.141, -0.383)
                         .with_rotation(Quat::from_euler(EulerRot::YXZ, -0.21, -0.64 - a, -0.49))
                         .with_scale(Vec3::splat(0.825))
+                }),
+            Part::Ribbon(k, side) => g
+                .ribbons
+                .get(k)
+                .filter(|r| !s.lobby() && r.side == side)
+                .and_then(|r| {
+                    let eye = s.camera.translation;
+                    let delta = r.end - r.start;
+                    let dir = delta.try_normalize()?;
+                    let len = delta.length();
+                    // Trim either end inside the near-camera bubble so a narrow
+                    // light strip never fills the screen on an incoming tag.
+                    let start = r.start + dir * (1. - eye.distance(r.start)).max(0.);
+                    let end = r.end - dir * (1. - eye.distance(r.end)).max(0.);
+                    let closest = r.start + dir * dir.dot(eye - r.start).clamp(0., len);
+                    if (end - start).dot(dir) < 0.01
+                        || (eye.distance(closest) < 0.22
+                            && eye.distance(r.start) > 1.
+                            && eye.distance(r.end) > 1.)
+                    {
+                        return None;
+                    }
+                    let w = (1. - r.age * 10.).max(0.03)
+                        * if r.rig == Rig::Aureole { 1.3 } else { 0.68 };
+                    Some(
+                        Transform::from_translation(start)
+                            .looking_at(end, Vec3::Y)
+                            .with_scale(v(w, w, start.distance(end))),
+                    )
+                }),
+            Part::Wind(i) => poses[i]
+                .filter(|_| g.runners[i].rhythm.wind > 0)
+                .map(|mut base| {
+                    base.translation += Vec3::Y * 1.1;
+                    base.with_scale(Vec3::splat(0.55 + 0.08 * (t * 49.).sin()))
                 }),
             Part::Cable(i) => g.runners[i]
                 .hook

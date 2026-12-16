@@ -65,6 +65,10 @@ pub fn setup(mut c: Commands, mut audio: ResMut<Assets<AudioSource>>) {
         (234., 48., 0.56, 0.91),
         (180., 245., 0.36, 0.65),
         (93., 41., 0.17, 0.76),
+        (1290., 340., 0.078, 0.23),
+        (615., 184., 0.098, 0.17),
+        (981., 125., 0.33, 0.12),
+        (106., 1894., 0.21, 0.12),
     ];
     c.insert_resource(Voices(
         voices
@@ -110,7 +114,14 @@ pub fn update(
     } else if current.guard < last.guard - 0.03 {
         Some(7)
     } else if current.swing > last.swing + 0.01 {
-        Some(if r.rig == Rig::Pulse { 3 } else { 4 })
+        Some(match r.rig {
+            Rig::Pulse => 3,
+            Rig::Shear => 4,
+            Rig::Glint => 11,
+            Rig::Chorus => 12,
+            Rig::Aureole => 13,
+            Rig::Nocturne => 14,
+        })
     } else if current.hook && !last.hook {
         Some(2)
     } else if current.burst > last.burst {

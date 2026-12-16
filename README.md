@@ -35,6 +35,7 @@ Select **Quick play** to begin. Tide attacks the orange gate, Ember attacks the 
 | Orbitbreak | Fight for possession, create a lane and carry to score. |
 | Phase Relay | Charge the core at either side relay first. A turnover removes the charge. |
 | Slipstream | Jump within 240 ms of starting a slide to chain landing momentum. |
+| Closed Circuit | Full energy-tag kit, heat, focus and a telegraphed katana. Scoring still requires a carrier. |
 | Free Run | Solo, no clock, no defenders. Practice all movement including slide hops. |
 
 ![The Dispatch menu, player showcase and party seats rendered by Bevy](docs/media/dispatch.png)
@@ -51,7 +52,7 @@ The court scales from a short duel to a 115.2 × 192 metre crossing. The same 13
 
 Open **Equipment**. Change the category and part with the left and right arrows, then rotate the preview with **A / D**. Start with Kite, Latch or Wisp, or combine any of the 36 pieces across 12 slots. Every entry has a maker and a story. A Quiet Hours courier can wear a Harbor Nine deckhand’s helmet, an East Loom pennant and the polished metal of Aster Works.
 
-**Save loadout** keeps your selection in `accelerated-loadout.txt` in the working directory. The appearance travels with you into a room. It does not change speed, reach, collision or any ability. The rig inspection row only previews Pulse and Shear; swap between them during a match with Q.
+**Save loadout** keeps your selection in `accelerated-loadout.txt` in the working directory. The appearance travels with you into a room. It does not change speed, reach, collision or any ability. The Inspect row cycles through all six rigs and their histories. Each playlist decides which ones you can use.
 
 ![Wisp in the Equipment editor with its maker and rescue-service history](docs/media/wardrobe.png)
 
@@ -91,12 +92,31 @@ The host owns movement, hits, scoring and the 136-panel arena. Local movement us
 | Switch rig / pass | Q / F | West / North |
 | Scoreboard / pause | Tab / Esc | Select / Start |
 | Menu | Mouse, arrows, Enter, Esc | D-pad, South, East |
-| Shortcuts | 1–4 playlist, H host, J join, F1 help | North for menu help |
+| Shortcuts | 1–5 playlist, H host, J join, F1 help | North for menu help |
 | Adjust | [ and ] sensitivity, F2 sway, F3 HUD, F9 screenshot | Settings menu |
 
 Jump alongside a panel and steer along it to wall-run. Jump again to kick away. Pull toward a high anchor and release before reaching it to swing past. The **Pulse** rig drives a broad impulse; aim down to launch yourself. The **Shear** rig trades that radius for a quick forward cut. Hits dislodge the core. A depleted shield briefly sends a runner back to the printer.
 
 Deck plates, walls, pillars, overhead spans and cover can all break. Missing tiles remove collision **and** tether anchors. Fragments bounce locally; the panel rebuilds after nine seconds, waiting longer if someone occupies the space. The skyline, holograms and orbital scenery are not damageable.
+
+## Closed Circuit
+
+Run `cargo run --profile preview --locked -- --host --mode circuit` or pick **Closed Circuit**. Standard competitive playlists stay melee-only. Closed Circuit and Free Run allow all six rigs. Your movement kit stays available. Hold **Z** or the right stick click to focus; a held core always takes priority over a shot.
+
+| Key | Rig | Rhythm |
+| --- | --- | --- |
+| 1 | Pulse | Broad impulse and self-vault |
+| 2 | Shear | Short, quick forward sweep |
+| 3 | Glint | Hold to stream light. Sustained heat widens the pattern. |
+| 4 | Chorus | One tap commits to three beats, then rests. |
+| 5 | Aureole | A delayed, bright single tag that can strip the carrier. |
+| 6 | Nocturne | A rose-lit energy katana. The windup ring warns opponents before the arc. |
+
+**Q** or controller West cycles the available rigs. Blue-green and orange traces show the crossing lines. A low shield prompts a warning; the shield recharges after a quiet interval. Device heat vents automatically. The server owns shield contacts, tags, cover and possession.
+
+![Glint crossing light trails in first person in Closed Circuit](docs/media/circuit.png)
+
+[Inspect Nocturne and its fabrication history](docs/media/nocturne.png)
 
 ## Crossing shift
 

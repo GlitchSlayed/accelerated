@@ -17,6 +17,7 @@ pub enum Mode {
     Break,
     Relay,
     Slipstream,
+    Circuit,
     Practice,
 }
 
@@ -26,6 +27,7 @@ impl Mode {
             Self::Break => "ORBITBREAK",
             Self::Relay => "PHASE RELAY",
             Self::Slipstream => "SLIPSTREAM",
+            Self::Circuit => "CLOSED CIRCUIT",
             Self::Practice => "FREE RUN",
         }
     }
@@ -34,6 +36,7 @@ impl Mode {
             Self::Break => "Carry the core into the far gate. First to five.",
             Self::Relay => "Charge the core at a side relay, then breach the far gate.",
             Self::Slipstream => "Crouch on landing and jump to chain slides. Carry to score.",
+            Self::Circuit => "Energy tags and Nocturne. Carry to score.",
             Self::Practice => "Solo lab. Try every movement trick, including slide hops.",
         }
     }
@@ -47,6 +50,10 @@ pub enum Rig {
     #[default]
     Pulse,
     Shear,
+    Glint,
+    Chorus,
+    Aureole,
+    Nocturne,
 }
 
 #[derive(Clone, Copy, Default, Debug)]
@@ -60,6 +67,9 @@ pub struct Input {
     pub strike: bool,
     pub pass: bool,
     pub switch: bool,
+    pub focus: bool,
+    pub trigger: bool,
+    pub slot: u8,
 }
 
 pub fn attack(team: usize) -> f32 {
@@ -93,6 +103,7 @@ pub struct Hook {
 
 #[derive(Clone, Copy, Debug)]
 pub struct Runner {
+    pub rhythm: crate::circuit::Rhythm,
     pub p: Vec3,
     pub v: Vec3,
     pub aim: Vec3,
@@ -122,8 +133,17 @@ pub struct Runner {
 }
 
 impl Runner {
+    pub fn spawn(i: usize, teams: Teams, mode: Mode) -> Self {
+        let mut runner = Self {
+            p: teams.spawn(i),
+            ..Self::new(i)
+        };
+        runner.reset_kit(i, mode);
+        runner
+    }
     pub fn new(i: usize) -> Self {
         Self {
+            rhythm: Default::default(),
             p: spawn_point(i),
             v: Vec3::ZERO,
             aim: Vec3::Z * attack(team(i)),
@@ -184,13 +204,7 @@ impl Runner {
         if input.aim.length_squared() > 0.2 {
             self.aim = input.aim.normalize();
         }
-        if input.switch {
-            self.rig = if self.rig == Rig::Pulse {
-                Rig::Shear
-            } else {
-                Rig::Pulse
-            };
-        }
+        self.select(input, mode, holding);
         if input.jump {
             self.jump_buf = 0.115;
         }
@@ -397,6 +411,7 @@ pub struct Match {
     pub announcement: &'static str,
     pub announcement_left: f32,
     pub impacts: Vec<Burst>,
+    pub ribbons: Vec<crate::circuit::Ribbon>,
     pub stats: [Stats; ATHLETES],
     pub hit_marker: f32,
     pub hurt_marker: f32,
@@ -417,10 +432,7 @@ impl Match {
             mode,
             teams,
             arena: Arena::scaled(teams.stretch()),
-            runners: std::array::from_fn(|i| Runner {
-                p: teams.spawn(i),
-                ..Runner::new(i)
-            }),
+            runners: std::array::from_fn(|i| Runner::spawn(i, teams, mode)),
             kits: std::array::from_fn(crate::equipment::Suit::preset),
             ball: Core::default(),
             score: [0; 2],
@@ -431,6 +443,7 @@ impl Match {
             announcement: "",
             announcement_left: 0.,
             impacts: Vec::new(),
+            ribbons: Vec::new(),
             stats: [Stats::default(); ATHLETES],
             hit_marker: 0.,
             hurt_marker: 0.,
@@ -478,10 +491,9 @@ impl Match {
         self.ball.reset = 0.;
     }
     fn respawn(&mut self, i: usize) {
-        self.runners[i] = Runner {
-            p: self.teams.spawn(i),
-            ..Runner::new(i)
-        };
+        let rig = self.runners[i].rig;
+        self.runners[i] = Runner::spawn(i, self.teams, self.mode);
+        self.runners[i].rig = rig;
         // Spawn pads can be destroyed; fall back to a nearby intact deck.
         let p = self.runners[i].p;
         if self.arena.ray(p + Vec3::Y, Vec3::NEG_Y, 1.5).is_none()
@@ -498,7 +510,7 @@ impl Match {
             self.runners[i].p = flat(t.at) + Vec3::Y * 0.04;
         }
     }
-    fn tag_out(&mut self, victim: usize) {
+    pub(crate) fn tag_out(&mut self, victim: usize) {
         if self.ball.holder == Some(victim) {
             self.eject(victim, self.runners[victim].v * 0.5 + Vec3::Y * 4.);
         }
@@ -530,13 +542,11 @@ impl Match {
         }
     }
     fn reset_play(&mut self) {
-        self.runners = std::array::from_fn(|i| Runner {
-            p: self.teams.spawn(i),
-            ..Runner::new(i)
-        });
+        self.runners = std::array::from_fn(|i| Runner::spawn(i, self.teams, self.mode));
         self.arena = Arena::scaled(self.teams.stretch());
         self.ball = Core::default();
         self.impacts.clear();
+        self.ribbons.clear();
     }
 }
 pub fn relay_for(x: f32) -> Vec3 {
@@ -645,6 +655,11 @@ impl Match {
         if grapple && r.hook.is_none() {
             aim = (wish + Vec3::Y * 0.21).normalize_or_zero();
         }
+        let tag =
+            r.rig.emitter() && !has && dist < 32. && self.arena.clear(r.eye(), r.mid() + rival);
+        if tag {
+            aim = (r.mid() + rival - r.eye() + Vec3::Y * phase.sin() * 0.61).normalize_or_zero();
+        }
         let mut pass = false;
         if has && self.teams.size() > 3 && dist < 5.3 && (self.tick + i as u64).is_multiple_of(7) {
             // Lead a teammate in an open lane. A throw still needs a live catch.
@@ -672,7 +687,7 @@ impl Match {
             pass,
             grapple,
             dash,
-            strike: !has && (dist < 3.5 || (obstacle && r.v.length() < 2.)),
+            strike: !has && (tag || dist < 3.5 || (obstacle && r.v.length() < 2.)),
             ..Default::default()
         }
     }
@@ -694,6 +709,10 @@ impl Match {
         ] {
             *t = (*t - DT).max(0.);
         }
+        for ribbon in &mut self.ribbons {
+            ribbon.age += DT;
+        }
+        self.ribbons.retain(|b| b.age < 0.095);
         for burst in &mut self.impacts {
             burst.t += DT;
         }
@@ -756,13 +775,20 @@ impl Match {
                     side: team(i),
                 });
             }
+            let cue = r.cue(input, self.mode, holding);
             if holding && (input.pass || input.strike) {
                 let launch = r.aim * 26.0 + Vec3::Y * 2.9 + r.v * 0.6;
                 self.eject(i, launch);
                 if i == 0 {
                     self.announce("CORE RELEASED", 0.6);
                 }
-            } else if !holding && input.strike && r.strike_cd <= 0. {
+            } else if cue {
+                self.play_cue(i);
+            } else if !holding
+                && input.strike
+                && r.strike_cd <= 0.
+                && matches!(r.rig, Rig::Pulse | Rig::Shear)
+            {
                 self.strike(i);
             }
         }
@@ -815,31 +841,8 @@ impl Match {
             }
             let kick = horizontal(d) * if pulse { 17. } else { 7. }
                 + Vec3::Y * if pulse { 8. } else { 4.8 };
-            self.runners[j].v += kick;
             self.runners[j].strafe_lock = 0.19;
-            self.runners[j].shield -= if pulse { 0.75 } else { 0.55 };
-            self.runners[j].recover = 2.4;
-            if i == 0 {
-                self.hit_marker = 0.2;
-            }
-            if j == 0 {
-                self.hurt_marker = 0.33;
-                self.shake = 0.19;
-            }
-            if self.ball.holder == Some(j) {
-                self.eject(j, kick * 0.44 + Vec3::Y * 3.);
-                self.stats[i].takeaways += 1;
-                if i == 0 {
-                    self.announce("STRIP  /  LOOSE CORE", 0.85);
-                }
-            }
-            if self.runners[j].shield <= 0. {
-                self.stats[i].tags += 1;
-                self.tag_out(j);
-                if i == 0 {
-                    self.announce("TAG", 0.6);
-                }
-            }
+            self.contact(i, j, if pulse { 0.75 } else { 0.55 }, kick, true);
         }
         if self.ball.holder.is_none()
             && self.ball.pos.distance(at) < radius

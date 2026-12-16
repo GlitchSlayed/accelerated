@@ -4,10 +4,10 @@ The first court is a systems test: one rules engine handles bot matches, a playe
 
 ## Current slice
 
-- Three competitive playlists and one solo movement lab.
+- Four competitive playlists and one solo movement lab.
 - Twelve independent cosmetic slots with thirty-six original parts, in-game maker histories, local save and visual replication.
 - Single-player bot fill and configurable rooms from one to 64 per side; 128-client loopback measured, WAN play unverified.
-- Original procedural hard-surface characters and gear, Pulse and Shear, two-team UI, scoreboard, a pre-match dispatch board and reactive sound cues.
+- Original procedural hard-surface characters and gear, six playable rigs, two-team UI, scoreboard, a pre-match dispatch board and reactive sound cues.
 - Fixed-rate motion, slide chains, double jumps, wall runs, grappling and sections that fracture and reprint.
 
 ## Next playable milestones

@@ -417,3 +417,132 @@ pub fn distant_leg(side: usize, sign: f32, kit: Suit) -> Model {
     );
     m
 }
+
+/// The league's portable light instruments, built from rings, ceramic and neon.
+pub fn instrument(side: usize, rig: Rig) -> Model {
+    let mut m = Model::default();
+    let a = accent(side);
+    if rig == Rig::Nocturne {
+        let rose = 0xfc378c;
+        m.contour(v(0., 0.02, 0.), v(0.077, 0.497, 0.09), LINER);
+        for k in 0..12 {
+            let y = k as f32 * 0.034 - 0.176;
+            m.ring(
+                v(0., y, 0.),
+                Vec3::Y,
+                0.043,
+                0.012,
+                if k % 3 == 0 { rose } else { SLATE },
+                1.,
+            );
+        }
+        m.ring(v(0., 0.241, 0.), Vec3::Y, 0.139, 0.038, ALLOY, 1.);
+        m.ring(v(0., 0.26, 0.), Vec3::Y, 0.124, 0.012, rose, 3.);
+        let point = |k: f32| {
+            let u = k / 27.;
+            v(0., 0.257 + u * 1.134, u * u * 0.195 - u * 0.13)
+        };
+        for k in 0..27 {
+            let t = k as f32;
+            let p = point(t);
+            let q = point(t + 1.);
+            let width = if k > 23 {
+                0.084 * (28. - t) * 0.21
+            } else {
+                0.084
+            };
+            m.beam(p, q, 0.052, width, 0x351535, 1.3);
+            m.beam(
+                p - Vec3::Z * width * 0.47,
+                q - Vec3::Z * width * 0.47,
+                0.043,
+                0.022,
+                rose,
+                7.,
+            );
+            for f in [-1., 1.] {
+                if k % 4 != 0 {
+                    m.glow(p + Vec3::X * 0.028 * f, q + Vec3::X * 0.028 * f, 0.008, a);
+                }
+            }
+        }
+        m.glow(point(27.), point(28.4), 0.015, rose);
+        m.bar(v(0., -0.192, 0.024), v(0.048, -0.46, 0.139), 0.029, rose);
+        return m;
+    }
+    let (span, light, count) = match rig {
+        Rig::Glint => (0.492, a, 2),
+        Rig::Chorus => (0.653, 0xa667ff, 3),
+        _ => (0.856, GOLD, 5),
+    };
+    m.contour(v(0., 0.029, 0.), v(0.093, 0.303, 0.131), LINER);
+    m.contour(v(0., 0.134, -0.054), v(0.212, 0.19, 0.566), WEB);
+    m.contour(v(0., 0.164, 0.086), v(0.187, 0.157, 0.358), shell(side));
+    for sign in [-1., 1.] {
+        let p = |x: f32, y: f32, z: f32| v(sign * x, y, z);
+        m.beam(
+            p(0.118, 0.111, 0.184),
+            p(0.087, 0.126, -span),
+            0.042,
+            0.084,
+            ALLOY,
+            1.,
+        );
+        m.glow(p(0.124, 0.136, 0.189), p(0.107, 0.143, -span), 0.015, light);
+        m.contour(p(0.095, 0.168, 0.087), v(0.048, 0.099, 0.239), SLATE);
+        for j in 0..5 {
+            let z = 0.126 - 0.048 * j as f32;
+            m.beam(
+                p(0.121, 0.169, z),
+                p(0.126, 0.216, z - 0.025),
+                0.017,
+                0.017,
+                if j == 0 { a } else { ALLOY },
+                1.2,
+            );
+        }
+    }
+    for i in 0..count {
+        let z = -0.238 - (span - 0.209) * i as f32 / count as f32;
+        let p = v(0., 0.146, z);
+        let r = if rig == Rig::Aureole { 0.148 } else { 0.102 };
+        m.arc(p, Vec3::Z, r, 0.036, 0.068, [0.23, 5.94], 35, INK, 1.);
+        m.arc(
+            p + Vec3::Z * 0.038,
+            Vec3::Z,
+            r,
+            0.014,
+            0.014,
+            [0.29, 5.89],
+            36,
+            light,
+            4.,
+        );
+        m.orb(p, 0.046, 7, light, 3.);
+    }
+    m.contour(v(0., 0.167, 0.264), v(0.165, 0.126, 0.043), INK);
+    for j in 0..3 {
+        let y = 0.18 - 0.026 * j as f32;
+        m.glow(
+            v(-0.049, y, 0.29),
+            v(0.041 - j as f32 * 0.017, y, 0.29),
+            0.009,
+            light,
+        );
+    }
+    if rig == Rig::Aureole {
+        m.arc(
+            v(0., 0.267, -0.05),
+            Vec3::Z,
+            0.081,
+            0.023,
+            0.119,
+            [-0.28, 3.49],
+            21,
+            ALLOY,
+            1.,
+        );
+        m.ring(v(0., 0.266, 0.008), Vec3::Z, 0.064, 0.009, light, 2.);
+    }
+    m
+}

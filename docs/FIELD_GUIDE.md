@@ -32,3 +32,14 @@ Each of the [36 catalog entries](../src/equipment.rs) carries its own maker and 
 ## The other shifts
 
 The **Spur** is a dead-end service platform where two couriers learned to trade the core. **Aerostat** is the original six-seat transfer. **Exchange** uses the width of the old ticket concourse. **Viaduct** follows the footprint of a freight bridge. **Causeway** was widened to land the night evacuation train. **Terminus** commemorates the full muster: sixty-four runners on each side of a gap, all waiting for the signal. These names mark different scales of the same reconstruction.
+
+## Closed Circuit
+
+Closed Circuit began as a night exhibition. The league shut the shutters and let four workshops project colored light across the deck. Even the best seats in the house could follow a runner through the dark.
+
+| Instrument | Maker | Origin |
+| --- | --- | --- |
+| Glint | Sign Office | The ticket machine made a note for every survivor counted at the gates. Its first exhibition ran for so long that the melody turned into one continuous tone. |
+| Chorus | Dawn Union | Three pulses, one for each train to return before the line went silent. No conductor in the union will let the last beat be cut short. |
+| Aureole | Kiln Four | A luminous ring in the shape of the heat district’s first furnace. When a runner calls it up, a little dawn rises over the deck. |
+| Nocturne | Quiet Hours | The final night train vanished where a rose line crossed a service map. Couriers trace that curve in light. The league insisted the warning ring remain visible long enough for a rival to step away. |

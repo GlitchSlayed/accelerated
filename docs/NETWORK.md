@@ -48,6 +48,10 @@ cargo test --locked --profile preview --no-default-features --test scale -- --in
 
 **What this does not establish:** smooth global multiplayer, 128 human clients over a WAN, or comfortable play on a particular GPU. The next network work is congestion feedback and adaptive pacing, especially for larger rooms. See [RFC 8085](https://www.rfc-editor.org/rfc/rfc8085) for the design constraints.
 
+## Closed Circuit
+
+The local client advances trigger rhythm, heat, focus and windup immediately, then replays unacknowledged commands from the host’s device state. The host checks the playlist, possession, protection, timing, line of sight, team and distance; peers send neither a target nor a damage amount. A hit confirmation counter distinguishes an ordinary shield contact from a tag or strip. Remote windups and up to four transient light trails travel with the same packet. The ORB4 all-tether, full-trace fixture reached 1,089 bytes. The older ORB3 observations above are retained for comparison and do not describe this layout.
+
 ## Limits
 
 No matchmaking service, account system, public-server hardening, encryption, automatic NAT traversal, sophisticated congestion control or server rewind for high-latency strikes. A two-machine internet trial remains necessary before making wide-area latency claims. The protocol version in the header must change when a wire layout changes.
