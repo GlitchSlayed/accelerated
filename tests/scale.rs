@@ -77,6 +77,10 @@ fn run_loopback(mode: Mode, size: Teams) {
     let start = Instant::now();
     let mut samples = Vec::new();
     let mut steps_over_budget = 0;
+    let mut previous = [None; ATHLETES];
+    let mut distances: [Vec<f32>; 2] = [Vec::new(), Vec::new()];
+    let mut unavailable = 0;
+    let mut measured = 0;
     for t in 1..=ticks {
         for (i, (peer, g)) in clients.iter_mut().enumerate() {
             let aim = Vec3::Z * if i % 2 == 0 { -1. } else { 1. };
@@ -101,6 +105,38 @@ fn run_loopback(mode: Mode, size: Teams) {
         for (peer, g) in &mut clients {
             peer.poll(g).unwrap();
         }
+        // Observe up to eight participants at each 30 Hz boundary against
+        // the host position one interpolation interval ago. Timed separately
+        // from server.step(). This is presentation error, not transit time.
+        if t.is_multiple_of(4) {
+            if t > 64 && server.game.countdown == 0. {
+                for (client, view) in clients.iter().step_by(size.slots().div_ceil(8)) {
+                    let Some(me) = client.slot else { continue };
+                    let Some(eye): Option<Vec3> = previous[me] else {
+                        continue;
+                    };
+                    for (i, p) in previous.iter().copied().enumerate().take(size.slots()) {
+                        let Some(at) = p else { continue };
+                        if i == me || !server.game.active(i) {
+                            continue;
+                        }
+                        measured += 1;
+                        if !view.active(i) {
+                            unavailable += 1;
+                            continue;
+                        }
+                        let bucket = usize::from(eye.distance_squared(at) > 21. * 21.);
+                        let error = at.distance(view.runners[i].p);
+                        assert!(error.is_finite());
+                        distances[bucket].push(error);
+                    }
+                }
+            }
+            previous = std::array::from_fn(|i| {
+                (server.game.active(i) && server.game.countdown == 0.)
+                    .then_some(server.game.runners[i].p)
+            });
+        }
         let deadline = start + Duration::from_secs_f64(t as f64 / 120.);
         std::thread::sleep(deadline.saturating_duration_since(Instant::now()));
     }
@@ -122,6 +158,21 @@ fn run_loopback(mode: Mode, size: Teams) {
         server.bytes_sent as f64 * 8. / seconds / (size.slots() as f64 * 1000.),
         server.peak_datagram
     );
+    for (range, mut errors) in ["close", "far"].into_iter().zip(distances) {
+        if errors.is_empty() {
+            continue;
+        }
+        errors.sort_unstable_by(f32::total_cmp);
+        let pct = |x: usize| errors[(errors.len() - 1) * x / 100];
+        println!(
+            "visual range={range} n={} median_m={:.4} p95_m={:.4} p99_m={:.4} max_m={:.4} unavailable={unavailable}/{measured}",
+            errors.len(),
+            pct(50),
+            pct(95),
+            pct(99),
+            pct(100)
+        );
+    }
     assert_eq!(server.players(), size.slots());
     assert!(server.peak_datagram <= 1200 && low >= 170 && ack > 700);
     let mask = clients

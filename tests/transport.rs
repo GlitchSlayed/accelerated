@@ -232,3 +232,114 @@ fn two_clients_receive_the_same_custom_appearance() {
     assert_eq!(room.game.kits[0], a.suit);
     assert_eq!(g.kits[0], a.suit);
 }
+
+#[test]
+fn polling_between_physics_ticks_does_not_rewind_a_running_opponent() {
+    let mut server = Server::with_teams(
+        "127.0.0.1:0".parse().unwrap(),
+        Mode::Break,
+        accelerated::format::Teams::new(1).unwrap(),
+    )
+    .unwrap();
+    let mut runner = Client::connect(&server.invite()).unwrap();
+    let mut watcher = Client::connect(&server.invite()).unwrap();
+    let mut own = Match::new(Mode::Break);
+    let mut view = Match::new(Mode::Break);
+    server.game.runners[0].p = Vec3::new(0., 0., 18.);
+    let mut peak = 0f32;
+    let mut rewind = 0f32;
+    let mut turns = 0f32;
+    for tick in 0..128 {
+        runner
+            .step(
+                &mut own,
+                Input {
+                    wish: Vec3::NEG_Z,
+                    aim: if tick < 60 { Vec3::NEG_Z } else { Vec3::Z },
+                    ..default()
+                },
+            )
+            .unwrap();
+        let before = view.runners[0];
+        watcher.step(&mut view, Input::default()).unwrap();
+        let between = view.runners[0];
+        server.step().unwrap();
+        runner.poll(&mut own).unwrap();
+        watcher.poll(&mut view).unwrap();
+        let after = view.runners[0];
+        if tick >= 34 {
+            peak = peak.max(between.p.distance(after.p));
+            rewind = rewind.max(between.p.z - before.p.z);
+            turns = turns
+                .max(between.aim.angle_between(after.aim))
+                .max(before.aim.angle_between(between.aim));
+            assert!(after.aim.is_normalized());
+        }
+    }
+    assert_eq!(runner.slot, Some(0));
+    assert_eq!(watcher.slot, Some(1));
+    println!(
+        "four-tick remote: network-only position step {peak:.4}, backward tick {rewind:.4}, turn {:.2} deg/tick",
+        turns.to_degrees()
+    );
+    assert!(peak < 0.002 && rewind < 0.002 && turns.to_degrees() <= 46.);
+    assert!(view.runners[0].p.z < 8.);
+    assert!(view.runners[0].aim.z > 0.995);
+}
+
+#[test]
+fn delayed_snapshots_do_not_freeze_a_runner_on_each_late_arrival() {
+    let mut server = Server::with_teams(
+        "127.0.0.1:0".parse().unwrap(),
+        Mode::Break,
+        accelerated::format::Teams::new(1).unwrap(),
+    )
+    .unwrap();
+    let mut link = Link::new(server.invite().address);
+    let mut invite = server.invite();
+    invite.address = link.socket.local_addr().unwrap();
+    let mut runner = Client::connect(&server.invite()).unwrap();
+    let mut watcher = Client::connect(&invite).unwrap();
+    let mut own = Match::new(Mode::Break);
+    let mut view = Match::new(Mode::Break);
+    server.game.runners[0].p = Vec3::new(0., 0., 18.);
+    server.game.ball.pos = Vec3::new(0., 0.5, -8.);
+    assert!(!server.game.field().outside(server.game.runners[0].p));
+    let mut stagnant = 0;
+    let mut peak = 0f32;
+    let mut backward = 0f32;
+    let mut count = 0;
+    for tick in 0..196 {
+        let prev = view.runners[0].p.z;
+        runner
+            .step(
+                &mut own,
+                Input {
+                    wish: Vec3::NEG_Z,
+                    aim: Vec3::NEG_Z,
+                    ..default()
+                },
+            )
+            .unwrap();
+        watcher.step(&mut view, Input::default()).unwrap();
+        link.pump(tick);
+        server.step().unwrap();
+        link.pump(tick);
+        runner.poll(&mut own).unwrap();
+        watcher.poll(&mut view).unwrap();
+        if tick >= 44 {
+            let d = prev - view.runners[0].p.z;
+            stagnant += usize::from(d.abs() < 0.0005);
+            peak = peak.max(d);
+            backward = backward.max(-d);
+            count += 1;
+        }
+    }
+    assert_eq!((runner.slot, watcher.slot), (Some(0), Some(1)));
+    println!(
+        "jitter: static {stagnant}/{count}, peak {peak:.4}, backward {backward:.4}, missing {}, link drops {}",
+        watcher.missing, link.drops
+    );
+    assert!(link.drops > 2 && watcher.missing > 1);
+    assert!(stagnant <= 12 && backward < 0.001 && peak < 0.29);
+}

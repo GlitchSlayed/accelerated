@@ -500,6 +500,14 @@ impl Arena {
             .min_by(|(_, a), (_, b)| a.total_cmp(b))
             .map(|(i, s)| (i, o + d * s))
     }
+    pub(crate) fn wall_normal(&self, center: Vec3) -> Vec3 {
+        for dir in [Vec3::X, Vec3::NEG_X, Vec3::Z, Vec3::NEG_Z] {
+            if self.ray(center, dir, R + 0.085).is_some() {
+                return -dir;
+            }
+        }
+        Vec3::ZERO
+    }
     pub fn clear(&self, a: Vec3, b: Vec3) -> bool {
         self.ray(a, (b - a).normalize_or_zero(), (b - a).length() - 0.03)
             .is_none()

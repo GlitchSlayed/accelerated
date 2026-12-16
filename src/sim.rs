@@ -369,12 +369,7 @@ impl Runner {
         self.surface = contact.wall;
         if self.surface == Vec3::ZERO && !self.grounded && self.strafe_lock == 0. {
             // A tiny probe avoids dropping the run when moving parallel across tile seams.
-            for dir in [Vec3::X, Vec3::NEG_X, Vec3::Z, Vec3::NEG_Z] {
-                if arena.ray(center, dir, R + 0.085).is_some() {
-                    self.surface = -dir;
-                    break;
-                }
-            }
+            self.surface = arena.wall_normal(center);
         }
     }
 }

@@ -1,4 +1,4 @@
-use super::wire::{Header, Sample, pack_snapshot, unpack_intent};
+use super::wire::{Header, Ledger, Sample, pack_snapshot, unpack_intent};
 use super::{Invite, MAX_DGRAM, RoomKey, SNAP_INTERVAL, TIMEOUT};
 use crate::format::Teams;
 use crate::sim::{ATHLETES, DT, Input, Match, Mode};
@@ -15,6 +15,7 @@ use std::{
 };
 
 struct Peer {
+    ledger: Ledger,
     address: SocketAddr,
     nonce: u64,
     seen: u64,
@@ -161,6 +162,7 @@ impl Server {
                     continue;
                 };
                 self.clients[i] = Some(Peer {
+                    ledger: Ledger::default(),
                     address: from,
                     nonce: cmd.nonce,
                     seen: self.tick,
@@ -234,7 +236,7 @@ impl Server {
                 .iter()
                 .enumerate()
                 .fold(0u128, |m, (i, p)| m | (u128::from(p.is_some()) << i));
-            for (i, slot) in self.clients.iter().enumerate() {
+            for (i, slot) in self.clients.iter_mut().enumerate() {
                 let Some(p) = slot else { continue };
                 let packet = pack_snapshot(
                     &self.game,
@@ -248,6 +250,7 @@ impl Server {
                         waiting,
                     },
                     &self.key,
+                    &mut p.ledger,
                 );
                 self.peak_datagram = self.peak_datagram.max(packet.len());
                 match self.socket.send_to(&packet, p.address) {
@@ -356,6 +359,7 @@ mod tests {
     #[test]
     fn repeated_and_reordered_edges_do_not_replay_a_contact() {
         let mut p = Peer {
+            ledger: Ledger::default(),
             address: "127.0.0.1:0".parse().unwrap(),
             nonce: 1,
             seen: 0,

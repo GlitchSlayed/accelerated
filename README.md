@@ -73,13 +73,13 @@ Start a room with `--host --court lantern-cut --team-size 8`. Add `--mode break`
 
 **Bell Throat** opens the archive drum to 12v12 through 24v24. Run the broad upper track to reach the charge points, or cross underneath and come up through a different spoke. The central resonator is a grapple point. Breaking it leaves the lower line intact.
 
-Start Phase Relay with `--host --court bell-throat --team-size 16`, or add `--mode circuit` for Closed Circuit. At 12v12 Relay, cycle past Lantern Cut with **M**, right bumper or **Court**. [Map checks](docs/MAPS.md) · [Packet and tick samples](docs/NETWORK.md#orbb-bell-throat)
+Start Phase Relay with `--host --court bell-throat --team-size 16`, or add `--mode circuit` for Closed Circuit. At 12v12 Relay, cycle past Lantern Cut with **M**, right bumper or **Court**. [Map checks](docs/MAPS.md) · [Packet and tick samples](docs/NETWORK.md#orbc-remote-motion)
 
 ![Perihelion cargo courts, elevated charge rings and the covered transfer trench](docs/media/perihelion.png)
 
 **Perihelion** is an experimental 32v32 to 64v64 port for Phase Relay and Freight Relay. Choose one of those playlists at 32 or 64 per side, then press **M**, right bumper or **Court** on the touch layout. A native host can start a room with `--host --mode relay --court perihelion --team-size 32`. Switch to `--mode convoy` for vehicles.
 
-Carry the core through the trench. The two amber rings sit above the yard; follow a painted incline up, don't run underneath. If the supporting plate breaks, that ring drops to the floor until the plate returns. A pair of exposed side slipways, two roof crossings and two clear outer roads give an escort different ways out. All clients need the same ORBB build. [Map notes](docs/MAPS.md) · [Room checks](docs/NETWORK.md#orb8-perihelion).
+Carry the core through the trench. The two amber rings sit above the yard; follow a painted incline up, don't run underneath. If the supporting plate breaks, that ring drops to the floor until the plate returns. A pair of exposed side slipways, two roof crossings and two clear outer roads give an escort different ways out. All clients need the same ORBC build. [Map notes](docs/MAPS.md) · [Room checks](docs/NETWORK.md#orb8-perihelion).
 
 ## Pick a team size
 
@@ -175,7 +175,7 @@ Run `cargo run --profile preview --locked -- --host --mode circuit` or pick **Cl
 | 5 | Aureole | A delayed, bright single tag that can strip the carrier. |
 | 6 | Nocturne | A rose-lit energy katana. The windup ring warns opponents before the arc. |
 
-**Q** or controller West cycles the available rigs. Blue-green and orange traces show the crossing lines. A low shield prompts a warning; the shield recharges after a quiet interval. Device heat vents automatically. The server owns both vitality layers, tags, cover and possession. Use the same build on every peer. The current ORBB protocol includes Bell Throat. Older clients cannot join it.
+**Q** or controller West cycles the available rigs. Blue-green and orange traces show the crossing lines. A low shield prompts a warning; the shield recharges after a quiet interval. Device heat vents automatically. The server owns both vitality layers, tags, cover and possession. Use the same build on every peer. ORBC adds [movement corrections for large matches](docs/NETWORK.md#orbc-remote-motion). Older clients cannot join these rooms.
 
 Each light rig carries a working heat dial. Look for Glint’s ticket comb, the three raised fins on Chorus, or Aureole’s furnace arch. The small face next to your glove fills with the same heat shown in the HUD. Both warning segments turn red together.
 

@@ -32,6 +32,7 @@ pub(super) struct Snapshot {
     pub waiting: bool,
     pub game: Match,
     pub updated: u128,
+    pub motion: u128,
 }
 struct W(Vec<u8>);
 impl W {
@@ -470,6 +471,9 @@ fn read_remote(r: &mut R<'_>, g: &mut Match, j: usize) -> Option<()> {
     p.shield = r.u8()? as f32 / 255.;
     p.health = r.u8()? as f32 / 255.;
     p.swing = r.u8()? as f32 / 240.;
+    if p.rig.emitter() {
+        p.rhythm.flash = (p.swing * crate::sim::HZ).round().min(9.) as u8;
+    }
     if flags & 16 != 0 {
         let tile = r.index(g.arena.tiles.len())??;
         let at = r.vec(POS)?;
@@ -482,7 +486,81 @@ fn read_remote(r: &mut R<'_>, g: &mut Match, j: usize) -> Option<()> {
     }
     Some(())
 }
-pub(super) fn pack_snapshot(g: &Match, h: Header, key: &RoomKey) -> Vec<u8> {
+// Reserve every full pose, tether, tile and event first. Spend only the
+// remaining bytes on movements that diverge from their last sent trajectory.
+// These are absolute poses; losing one cannot corrupt a later packet.
+const MOTION_BYTES: usize = 10;
+#[derive(Default, Clone, Copy)]
+struct Sent {
+    at: u64,
+    pos: Vec3,
+    v: Vec3,
+    down: bool,
+}
+#[derive(Default)]
+pub(super) struct Ledger(Vec<Sent>);
+impl Ledger {
+    fn append(&mut self, w: &mut W, g: &Match, h: Header, full: u128) {
+        if g.count() <= REMOTE_BUDGET + 1 || h.waiting {
+            return;
+        }
+        self.0.resize(g.count(), Sent::default());
+        let cap = MAX_DGRAM.saturating_sub(w.0.len() + TAG) / MOTION_BYTES;
+        let mut ranked = [(0f32, 0usize); ATHLETES];
+        let mut n = 0;
+        let eye = g.runners[h.slot].p;
+        for (id, last) in self.0.iter_mut().enumerate() {
+            let p = &g.runners[id];
+            let down = p.down > 0.;
+            if full & (1u128 << id) != 0 {
+                *last = Sent {
+                    at: h.tick,
+                    pos: p.p,
+                    v: p.v,
+                    down,
+                };
+            } else if last.at > 0 {
+                let age = h.tick.saturating_sub(last.at) as f32 * crate::sim::DT;
+                let predicted = last.pos + last.v * age;
+                let err = predicted.distance_squared(p.p) + 0.004 * p.v.distance_squared(last.v);
+                let priority = if last.down != down {
+                    1e6
+                } else if down {
+                    continue;
+                } else {
+                    err / (1. + eye.distance_squared(p.p) / 441.)
+                };
+                if priority > 0.0006 {
+                    ranked[n] = (priority, id);
+                    n += 1;
+                }
+            }
+        }
+        if n > cap {
+            ranked[..n].select_nth_unstable_by(cap, |a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)));
+        }
+        for &(_, id) in &ranked[..n.min(cap)] {
+            let p = &g.runners[id];
+            let down = p.down > 0.;
+            w.u8(id as u8 | (u8::from(down) << 7));
+            w.vec(p.p, POS);
+            let v = (p.v * 2.)
+                .round()
+                .clamp(Vec3::splat(-128.), Vec3::splat(127.));
+            for x in v.to_array() {
+                w.u8(x as i8 as u8);
+            }
+            self.0[id] = Sent {
+                at: h.tick,
+                pos: p.p,
+                v: v * 0.5,
+                down,
+            };
+        }
+    }
+}
+
+pub(super) fn pack_snapshot(g: &Match, h: Header, key: &RoomKey, ledger: &mut Ledger) -> Vec<u8> {
     let mut w = W::header(FRAME, h.session);
     w.u64(h.tick);
     w.u8(h.slot as u8);
@@ -517,9 +595,11 @@ pub(super) fn pack_snapshot(g: &Match, h: Header, key: &RoomKey) -> Vec<u8> {
     w.u8(u8::from(g.sudden_death));
     put_identity(&mut w, g, h.slot);
     write_runner(&mut w, &g.runners[h.slot]);
+    let mut full = 1u128 << h.slot;
     let remote = interests(g, h);
     w.u8(remote.len() as u8);
     for j in remote {
+        full |= 1u128 << j;
         write_remote(&mut w, g, j);
     }
     w.vec(g.ball.pos, POS);
@@ -552,6 +632,7 @@ pub(super) fn pack_snapshot(g: &Match, h: Header, key: &RoomKey) -> Vec<u8> {
         w.u8((b.age * 240.).round() as u8);
         w.u8((b.rig as u8) << 1 | b.side as u8);
     }
+    ledger.append(&mut w, g, h, full);
     w.sign(key)
 }
 pub(super) fn unpack_snapshot(bytes: &[u8], key: &RoomKey) -> Option<Snapshot> {
@@ -664,7 +745,29 @@ pub(super) fn unpack_snapshot(bytes: &[u8], key: &RoomKey) -> Option<Snapshot> {
             rig: Rig::from_index(tag >> 1)?,
         });
     }
-    r.0.is_empty().then_some(Snapshot {
+    if !r.0.len().is_multiple_of(MOTION_BYTES) {
+        return None;
+    }
+    let mut motion = 0u128;
+    while !r.0.is_empty() {
+        let code = r.u8()?;
+        let id = (code & 127) as usize;
+        let bit = 1u128 << id;
+        if id >= g.count() || (updated | motion) & bit != 0 {
+            return None;
+        }
+        let p = &mut g.runners[id];
+        p.p = r.vec(POS)?;
+        p.v = Vec3::new(
+            r.u8()? as i8 as f32,
+            r.u8()? as i8 as f32,
+            r.u8()? as i8 as f32,
+        ) * 0.5;
+        p.down = if code & 128 != 0 { crate::sim::DT } else { 0. };
+        motion |= bit;
+    }
+    Some(Snapshot {
+        motion,
         session,
         tick,
         slot,
@@ -681,6 +784,45 @@ pub(super) fn unpack_snapshot(bytes: &[u8], key: &RoomKey) -> Option<Snapshot> {
 mod tests {
     use super::*;
     use crate::format::Teams;
+    #[test]
+    fn a_lost_motion_record_never_becomes_a_position_baseline() {
+        let mut g = Match::with_teams(Mode::Break, Teams::new(64).unwrap());
+        let mut ledger = Ledger::default();
+        let key = [23u8; 32];
+        let header = |n| Header {
+            tick: n * super::super::SNAP_INTERVAL,
+            session: 7,
+            slot: 0,
+            ack: 0,
+            echoed: 0,
+            peers: u128::MAX,
+            waiting: false,
+        };
+        let a = interests(&g, header(1));
+        let b = interests(&g, header(2));
+        let c = interests(&g, header(3));
+        let id = *a.iter().find(|x| !b.contains(x) && !c.contains(x)).unwrap();
+        let first = pack_snapshot(&g, header(1), &key, &mut ledger);
+        let mut partial = first[..first.len() - TAG].to_vec();
+        partial.push(1);
+        assert!(unpack_snapshot(&W(partial).sign(&key), &key).is_none());
+        let mut duplicate = first[..first.len() - TAG].to_vec();
+        duplicate.extend([0; MOTION_BYTES]);
+        assert!(unpack_snapshot(&W(duplicate).sign(&key), &key).is_none());
+        g.runners[id].p.x += 1.;
+        let second = pack_snapshot(&g, header(2), &key, &mut ledger);
+        assert_ne!(
+            unpack_snapshot(&second, &key).unwrap().motion & (1u128 << id),
+            0
+        );
+        g.runners[id].p.x += 2.;
+        g.runners[id].down = 0.5;
+        let third = pack_snapshot(&g, header(3), &key, &mut ledger);
+        let standalone = unpack_snapshot(&third, &key).unwrap();
+        assert_ne!(standalone.motion & (1u128 << id), 0);
+        assert!(!standalone.game.active(id));
+        assert!(standalone.game.runners[id].p.distance(g.runners[id].p) < 0.005);
+    }
     #[test]
     fn a_full_court_fits_with_all_tethers_and_bursts_and_eventually_visits_every_seat() {
         for mode in [Mode::Break, Mode::Convoy] {
@@ -718,7 +860,13 @@ mod tests {
             let key = [51u8; 32];
             let mut sampled = 0;
             let mut peak = 0;
+            let mut ledger = Ledger::default();
+            let mut anchors = 0;
             for n in 1..=16 {
+                for (id, runner) in g.runners.iter_mut().enumerate() {
+                    runner.v =
+                        Vec3::new(if n % 2 == 0 { 8.25 } else { -8.25 }, id as f32 / 4., -7.9);
+                }
                 let header = Header {
                     session: 1,
                     tick: n * super::super::SNAP_INTERVAL,
@@ -728,9 +876,17 @@ mod tests {
                     peers: u128::MAX,
                     waiting: false,
                 };
-                let packet = pack_snapshot(&g, header, &key);
+                let packet = pack_snapshot(&g, header, &key, &mut ledger);
                 peak = peak.max(packet.len());
                 let s = unpack_snapshot(&packet, &key).unwrap();
+                assert_eq!(s.updated & s.motion, 0);
+                anchors += s.motion.count_ones();
+                for i in 0..g.count() {
+                    if s.motion & (1u128 << i) != 0 {
+                        assert!(s.game.runners[i].p.distance(g.runners[i].p) < 0.005);
+                        assert!(s.game.runners[i].v.distance(g.runners[i].v) < 0.434);
+                    }
+                }
                 sampled |= s.updated;
                 assert!(s.updated & (1u128 << 127) != 0);
                 assert_eq!(s.game.ball.holder, Some(127));
@@ -746,7 +902,8 @@ mod tests {
                 "{} max sampled frame with tethers: {peak} bytes",
                 mode.title()
             );
-            assert!(peak <= MAX_DGRAM);
+            assert!(anchors > 0);
+            assert!(peak <= MAX_DGRAM && peak + MOTION_BYTES > MAX_DGRAM);
             assert_eq!(sampled, u128::MAX);
         }
     }

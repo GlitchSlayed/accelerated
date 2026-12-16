@@ -8,7 +8,7 @@ The shared Rust simulation is one bounded state object, not a collection of netw
 
 - **Authority:** The host steps at 120 Hz. A peer can submit a validated cosmetic selection, movement direction, aim and button state, never a position, score, collision result or ownership change. At most one movement command is consumed per player per step. Missing frames reuse held movement briefly, never button edges.
 - **Responsiveness:** The client moves immediately and retains unacknowledged inputs. After each authoritative snapshot it restores the local runner's position, velocity, wall normal, jump timers, slide chain, grapple and other movement state, then replays outstanding commands. Small visual corrections decay. Contacts, tackles, possession, scoring and arena damage remain authoritative. See [Gabriel Gambetta's prediction and reconciliation model](https://www.gabrielgambetta.com/client-side-prediction-server-reconciliation.html).
-- **Packet loss:** Send recent input history, normally at 60 packets/second, with immediate sends on action edges. Repeated sequences are deduplicated. Remote motion interpolates over one nominal 30 Hz snapshot interval. See Glenn Fiedler on [redundant input](https://gafferongames.com/post/state_synchronization/) and [snapshot interpolation](https://gafferongames.com/post/snapshot_interpolation/).
+- **Packet loss:** Send recent input history, normally at 60 packets/second, with immediate sends on action edges. Repeated sequences are deduplicated. Remote motion interpolates over one nominal 30 Hz snapshot interval. [ORBC](#orbc-remote-motion) also addresses between-tick polling, late frames and large-room corrections. See Glenn Fiedler on [redundant input](https://gafferongames.com/post/state_synchronization/) and [snapshot interpolation](https://gafferongames.com/post/snapshot_interpolation/).
 - **Recovery:** Each frame carries the full score, clock, an exact local movement state, a 128-bit human-seat mask, selected remote poses, core, phase charge, damage and reprint time for every tile. The next valid frame repairs stale topology without retransmitting old debris. Cosmetic fragments are simulated locally. Old snapshots are dropped. Messages are bounded at 1,200 bytes.
 - **Rooms:** The room code is random per server instance. A [BLAKE3 keyed authenticator](https://docs.rs/blake3/latest/blake3/fn.keyed_hash.html) covers each datagram. A session nonce separates participants. This is **not encryption or a player identity service**: all invite holders share the room secret. Use a private network with trusted players. Do not post an active invite publicly.
 
@@ -36,6 +36,7 @@ A six-seat full snapshot cannot just grow to 128 full runner states. Following t
 
 - One complete local runner, including full-precision position and velocity for replay.
 - Up to 15 compact remote records. With a full court, seven slots prioritize the carrier and nearest runners, and eight cycle through the roster. Every seat can be refreshed within 16 snapshots without packet loss. Remote samples contain absolute values rather than a delta against an unacknowledged baseline.
+- In ORBC, optional ten-byte absolute movement corrections after the regular fields. Small rooms with a full record per seat do not pay for these.
 - Full score, core, structural health and repair state, plus up to four cosmetic impact events. Unselected runners coast between updates. Far motion and scoreboard information can lag; an impact effect can be missed without losing its consequences.
 
 Run the opt-in workload locally. There is no external target option.
@@ -153,3 +154,32 @@ Sample of 720 server ticks per scenario on a shared Linux worker. The p95 column
 | Standard / Slipstream | 128 | 1.595 ms | 936 B | 207.2 kbit/s |
 
 Every client received at least 180 snapshots with zero observed gaps. The highest measured Standard Slipstream step was 13.121 ms, one step above the 8.33 ms target; that run took 6.231 seconds. The others shown ran in 6.000 seconds. A second Perihelion run recorded a 1.340 ms p95. This does not establish that every machine can sustain 128 peers.
+
+## ORBC: remote motion
+
+Use the same build for all clients and the host. ORBC changes the packet suffix. The rules, contact timing and local prediction have not changed.
+
+**Why a runner sometimes moved backwards.** A frame received between two physics ticks used to show its destination immediately. The next tick then placed the runner a quarter of the way there. A two-client straight-line test measured a 0.4167 m jump during polling and a 0.3125 m rewind on the next tick. It now measures zero for both. A 180° turn in this fixture takes four steps instead of one.
+
+Only remote presentation and loose-core motion use bounded cubic interpolation. Position and velocity come from absolute samples; the curve limits each tangent so a stop cannot carry a pose past the interval's endpoints. Facing takes the short yaw path. New seats, returns from a tag, seat changes, large corrections and round resets snap. Possession and scoring are not interpolated. See [snapshot interpolation](https://gafferongames.com/post/snapshot_interpolation/) and [entity interpolation](https://www.gabrielgambetta.com/entity-interpolation.html).
+
+A freshly observed runner can coast for one extra 30 Hz interval, at most 0.75 m, with a short obstruction check. This is a visual estimate, not a collision or rewind system. In the delayed two-client fixture, the link dropped eight datagrams and the observer missed two snapshots. Stationary steps during a straight run fell from 32 to 2 of 152. This compares the same input script with and without that short extension, not human perception or WAN play.
+
+**Large rooms.** Keep the same carrier, crew, nearest and rotating full records. For each client, estimate which other runners would have drifted furthest from their last sent velocity, weighting nearby actors and changes in tag status more heavily. Use the remaining space for those corrections. Each is an absolute seat and active flag, three 16-bit position components, and three 8-bit velocity components. Full identities, events and the entire fracture state take precedence. A correction cannot introduce a player whose full identity has not arrived. A missed packet needs no retransmitted baseline, although lost updates can leave a pose stale until a later correction or full refresh. Once a whole rotation elapses without a fresh sample, stop projecting that runner. This scheduling borrows the priority principle from [state synchronization](https://gafferongames.com/post/state_synchronization/); it does not use feedback acknowledgements or congestion control.
+
+Run the [serial loopback workload](#orbb-bell-throat) for the following diagnostic. At every fourth simulation tick after the first 64, sample up to eight observers. Compare the remote position displayed just after polling with the host's position **four ticks earlier**, the intended interpolation delay. Exclude inactive subjects, the observer and reset intervals; count unavailable remote poses separately. The near group was within 21 m of the observer. These are p95 spatial errors in game metres, not current-frame hit accuracy, RTT or motion-to-photon delay.
+
+| Court and playlist | Local clients | Near p95, no suffix | Near p95, ORBC | Far p95, ORBC | ORBC send per peer |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Fusebox / Circuit | 4 | 0.0027 | 0.0027 | 0.0027 | 111.6 kbit/s |
+| Siltglass / Slipstream | 8 | 0.0031 | 0.0031 | 0.0030 | 145.8 kbit/s |
+| Ravel / Orbitbreak | 16 | 0.0033 | 0.0033 | 0.0033 | 215.1 kbit/s |
+| Lantern Cut / Relay | 24 | 0.0033 | 0.0030 | 0.0188 | 222.9 kbit/s |
+| Bell Throat / Circuit | 48 | 0.5444 | 0.0038 | 0.0252 | 247.3 kbit/s |
+| Perihelion / Freight | 128 | 2.9285 | 0.1211 | 0.2666 | 283.9 kbit/s |
+| Standard / Freight | 128 | 2.7064 | 0.0984 | 0.2664 | 286.0 kbit/s |
+| Standard / Slipstream | 128 | 2.8646 | 0.0404 | 0.2317 | 268.8 kbit/s |
+
+The no-suffix sample used the same interpolation and script before adding the optional corrections. To reproduce that control locally, skip the call to `ledger.append` in a test copy of `pack_snapshot` and run only the scale workload. The Perihelion comparison included 34,186 near positions and 124,203 far positions. The tradeoff was 228.2 to 283.9 kbit/s for the average Perihelion client, excluding link headers. A distant pose still missed by as much as 1.607 m in that run.
+
+Every ORBC client received 180 snapshots in each six-second scenario without a gap, and all sampled active subjects were available after warmup. The largest observed datagram was 1,198 bytes. Separate full-tether, full-event tests reached 1,197 bytes on foot and 1,199 in Freight under the 1,200-byte ceiling. In the serial run, Perihelion's server step measured 1.774 ms at p95 but peaked at 11.039 ms, above the 8.33 ms target once. A repeat measured 1.340 ms p95 and 3.090 ms peak. This is a shared Linux worker and headless UDP loopback, not a device or Internet benchmark.
