@@ -1,0 +1,45 @@
+name: Portable rules
+on:
+  push:
+    branches: [main]
+    paths:
+      - "src/**"
+      - ".cargo/config.toml"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - ".github/workflows/ports.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: portable-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  CARGO_BUILD_JOBS: "3"
+jobs:
+  core:
+    name: Shared rules check / ${{ matrix.target }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-24.04, target: wasm32-unknown-unknown}
+          - {os: ubuntu-24.04, target: aarch64-linux-android}
+          - {os: macos-15, target: aarch64-apple-ios}
+          - {os: macos-15, target: aarch64-apple-ios-sim}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Install target
+        run: rustup toolchain install stable --profile minimal --target ${{ matrix.target }}
+      - name: Set Android C compiler for native dependencies
+        if: matrix.target == 'aarch64-linux-android'
+        run: |
+          ndk="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          echo "CC_aarch64_linux_android=$ndk/aarch64-linux-android28-clang" >> "$GITHUB_ENV"
+          echo "AR_aarch64_linux_android=$ndk/llvm-ar" >> "$GITHUB_ENV"
+      - name: Check shared rules only (not an app build)
+        run: cargo +stable check --locked --no-default-features --lib --target ${{ matrix.target }}

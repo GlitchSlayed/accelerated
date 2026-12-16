@@ -17,7 +17,7 @@ Every desktop job runs the compiled program for 600 simulation ticks before pack
 | Android | ARM64 | Shared rules compile check only |
 | iOS | ARM64 device and simulator | Shared rules compile checks only |
 
-The mobile checks are not APKs, IPAs or signed applications. They do not validate the renderer, touch controls or lifecycle. Browser players need a transport other than raw UDP and a replacement for native file persistence. [Rust's wasm32 notes](https://doc.rust-lang.org/rustc/platform-support/wasm32-unknown-unknown.html) spell out the standard library limits. Do not advertise browser multiplayer from a compile check.
+[Portable rules](https://github.com/GlitchSlayed/accelerated/actions/workflows/ports.yml) reports these checks separately so a device port cannot block a desktop preview. The mobile checks are not APKs, IPAs or signed applications. They do not validate the renderer, touch controls or lifecycle. Browser players need a transport other than raw UDP and a replacement for native file persistence. [Rust's wasm32 notes](https://doc.rust-lang.org/rustc/platform-support/wasm32-unknown-unknown.html) spell out the standard library limits. Do not advertise browser multiplayer from a compile check.
 
 ## Why this profile?
 

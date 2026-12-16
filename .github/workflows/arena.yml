@@ -6,6 +6,7 @@ on:
       - "src/**"
       - "tests/**"
       - "Cargo.toml"
+      - ".cargo/config.toml"
       - "Cargo.lock"
       - ".github/workflows/arena.yml"
   pull_request:
