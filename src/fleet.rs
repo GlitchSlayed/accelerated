@@ -6,7 +6,7 @@ use bevy::prelude::*;
 use std::f32::consts::TAU;
 
 pub const PARTS: usize = 5;
-#[derive(Resource)]
+#[derive(Resource, Default)]
 pub struct Library(pub Vec<[Handle<Mesh>; PARTS]>);
 impl Library {
     pub fn bake(meshes: &mut Assets<Mesh>) -> Self {

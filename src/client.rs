@@ -3,6 +3,8 @@
 pub(crate) mod art;
 #[path = "brand.rs"]
 pub(crate) mod brand;
+#[path = "deck.rs"]
+pub(crate) mod deck;
 #[path = "dial.rs"]
 pub(crate) mod dial;
 #[path = "finish.rs"]

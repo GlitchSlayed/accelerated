@@ -46,3 +46,15 @@ The job compiles `--features browser --target wasm32-unknown-unknown`, selects t
 ## Why this profile?
 
 Use `cargo build --locked --profile preview` for local iterations. The [Cargo profile](https://doc.rust-lang.org/cargo/reference/profiles.html) keeps project code at optimization level 1, dependencies at 2, incremental compilation on, 128 codegen units and link-time optimization off. Caches are keyed by native platform, compiler, manifest and lockfile. This is a build-time compromise to measure on actual hardware, not a claim that these settings are fastest. CI uses [standard GitHub-hosted runners](https://docs.github.com/en/actions/reference/runners/github-hosted-runners), read-only checkout and pinned actions. While a build runs, the newest queued code change replaces older pending changes.
+
+## Geometry residency
+
+The main menu and equipment showcase no longer construct the courts or Freight catalogue. The selected court warms when a room opens, stays mounted through play and pause, and releases its asset handles when you leave. Freight shares its catalogue across riders and mounts only five chassis pieces per occupied or reservable slot. A court or catalogue is still built synchronously at entry, so this is not a promise of hitch-free loading.
+
+To reproduce the asset-lifetime checks, including the full geometry survey:
+
+```sh
+cargo test --locked --bin accelerated client::deck -- --include-ignored --nocapture
+```
+
+At the five-court baseline the old eager set used 195,995,384 packed vertex/index bytes (the first two courts share one skyline). The largest single course, Ravel, uses 43,616,664 bytes. Separately the two teams' 200 Freight meshes add 40,284,288 bytes only in Freight Relay. The survey checks that handles survive repeated frames, that unused mesh and sky assets retire after a switch, and that other modes release **all** Freight meshes. These counts exclude textures, avatars, staging, allocator overhead and GPU copies. They are not process memory, startup time or frame-rate measurements.

@@ -73,7 +73,6 @@ pub fn setup(
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut images: ResMut<Assets<Image>>,
-    mut skies: ResMut<Assets<crate::horizon::Horizon>>,
     s: Res<Session>,
 ) {
     let metal = images.add(crate::finish::brushed());
@@ -182,48 +181,12 @@ pub fn setup(
         },
         Transform::default(),
     ));
-    commands.spawn((
-        Part::Ocean,
-        Mesh3d(meshes.add(Plane3d::default().mesh().size(456., 456.))),
-        MeshMaterial3d(skies.add(crate::horizon::Horizon { mood: Vec4::W })),
-        NotShadowCaster,
-    ));
-    for site in [
-        Venue::Floodwall,
-        Venue::Stadium,
-        Venue::Perihelion,
-        Venue::Siltglass,
-    ] {
-        commands.spawn((
-            Part::Dome(site),
-            Mesh3d(meshes.add(crate::viaduct::atmosphere())),
-            MeshMaterial3d(skies.add(crate::horizon::Horizon {
-                mood: match site {
-                    Venue::Stadium => Vec4::X,
-                    Venue::Siltglass => Vec4::Z,
-                    Venue::Perihelion => Vec4::Y,
-                    Venue::Floodwall => Vec4::ZERO,
-                },
-            })),
-            NotShadowCaster,
-        ));
-        commands.spawn((
-            Part::Sky(site),
-            Mesh3d(
-                meshes.add(
-                    match site {
-                        Venue::Stadium => crate::stadium::bowl(),
-                        Venue::Siltglass => crate::silt::coast(),
-                        Venue::Perihelion => crate::port::skyline(),
-                        Venue::Floodwall => art::sky(),
-                    }
-                    .formwork(),
-                ),
-            ),
-            MeshMaterial3d(cast.clone()),
-            NotShadowCaster,
-        ));
-    }
+    commands.insert_resource(crate::deck::Surfaces {
+        stone: cast,
+        enamel: shell.clone(),
+        lamp: unlit.clone(),
+    });
+    commands.init_resource::<crate::deck::Desired>();
     for side in 0..2 {
         commands.spawn((
             Part::Goal(side),
@@ -246,13 +209,7 @@ pub fn setup(
         let mut obj = commands.spawn((
             kind,
             Mesh3d(h),
-            MeshMaterial3d(if matches!(kind, Part::Tile(..)) {
-                cast.clone()
-            } else if lit {
-                shell.clone()
-            } else {
-                unlit.clone()
-            }),
+            MeshMaterial3d(if lit { shell.clone() } else { unlit.clone() }),
             Transform::default(),
             Visibility::Hidden,
         ));
@@ -270,76 +227,6 @@ pub fn setup(
         }
     };
     spawn(Part::Bay, meshes.add(crate::foundry::bay().finish()), true);
-    for (i, tile) in accelerated::arena::Arena::new().tiles.iter().enumerate() {
-        spawn(
-            Part::Tile(i, Course::Standard),
-            meshes.add(
-                if s.stadium {
-                    crate::stadium::court(*tile)
-                } else {
-                    art::tile(*tile)
-                }
-                .cast_at(tile.at),
-            ),
-            true,
-        );
-    }
-    for (i, tile) in accelerated::arena::Arena::fusebox()
-        .tiles
-        .iter()
-        .enumerate()
-    {
-        spawn(
-            Part::Tile(i, Course::Fusebox),
-            meshes.add(crate::fusebox::tile(*tile).cast_at(tile.at)),
-            true,
-        );
-    }
-    for (i, tile) in accelerated::arena::Arena::perihelion()
-        .tiles
-        .iter()
-        .enumerate()
-    {
-        spawn(
-            Part::Tile(i, Course::Perihelion),
-            meshes.add(crate::port::tile(*tile).cast_at(tile.at)),
-            true,
-        );
-    }
-    for (i, tile) in accelerated::arena::Arena::siltglass()
-        .tiles
-        .iter()
-        .enumerate()
-    {
-        spawn(
-            Part::Tile(i, Course::Siltglass),
-            meshes.add(crate::silt::tile(*tile).cast_at(tile.at)),
-            true,
-        );
-    }
-    for (i, tile) in accelerated::arena::Arena::ravel().tiles.iter().enumerate() {
-        spawn(
-            Part::Tile(i, Course::Ravel),
-            meshes.add(crate::stadium::ravel(*tile).cast_at(tile.at)),
-            true,
-        );
-    }
-    {
-        spawn(
-            Part::Lamps,
-            meshes.add(crate::stadium::lamps().finish()),
-            false,
-        );
-        for side in 0..2 {
-            for n in 0..=accelerated::sim::WIN {
-                spawn(
-                    Part::Board(side, n),
-                    meshes.add(crate::stadium::board(side, n).finish()),
-                    false,
-                );
-            }
-        }
-    }
     let cable = meshes.add(art::trail().finish());
     let core = meshes.add(art::core().finish());
     spawn(Part::Core, core.clone(), false);
@@ -353,7 +240,6 @@ pub fn setup(
         spawn(Part::Palm(sign), meshes.add(art::fist(sign).finish()), true);
         spawn(Part::Relay(sign), meshes.add(art::relay().finish()), false);
     }
-    let fleet = crate::fleet::Library::bake(&mut meshes);
     spawn(Part::FreePalm, meshes.add(art::free_hand().finish()), true);
     for i in 0..crate::dial::PIXELS {
         spawn(
@@ -391,13 +277,6 @@ pub fn setup(
         let body = meshes.add(crate::finish::distant_body(side, base).finish());
         let leg = meshes.add(crate::finish::distant_leg(side, 1., base).finish());
         for i in (side..ATHLETES).step_by(2) {
-            for module in 0..crate::fleet::PARTS {
-                spawn(
-                    Part::Vehicle(i, module),
-                    fleet.get(side, 0, module, true).clone(),
-                    true,
-                );
-            }
             spawn(Part::Body(i), body.clone(), true);
             spawn(Part::Cable(i), cable.clone(), false);
             for sign in [-1., 1.] {
@@ -409,7 +288,7 @@ pub fn setup(
             spawn(Part::Wind(i), shock.clone(), false);
         }
     }
-    commands.insert_resource(fleet);
+    commands.init_resource::<crate::fleet::Library>();
     commands.insert_resource(rigs);
 }
 
@@ -601,7 +480,7 @@ pub fn venue(
     mut lamps: Query<&mut DirectionalLight>,
     mut last: Local<Option<(bool, bool)>>,
 ) {
-    let stadium = (s.stadium || g.teams.ravel()) && !g.teams.perihelion() && !g.teams.siltglass();
+    let stadium = crate::deck::Layout::new(g.teams.course(), s.stadium).site == Venue::Stadium;
     let salt = g.teams.siltglass();
     if *last == Some((stadium, salt)) {
         return;
@@ -648,16 +527,8 @@ pub fn sync(
         time.delta_secs().min(0.08)
     };
     let studio = s.lobby() || s.view.studio();
-    let stadium = (s.stadium || g.teams.ravel()) && !g.teams.perihelion() && !g.teams.siltglass();
-    let site = if g.teams.siltglass() {
-        Venue::Siltglass
-    } else if g.teams.perihelion() {
-        Venue::Perihelion
-    } else if stadium {
-        Venue::Stadium
-    } else {
-        Venue::Floodwall
-    };
+    let site = crate::deck::Layout::new(g.teams.course(), s.stadium).site;
+    let stadium = site == Venue::Stadium;
     for mut vis in &mut lights {
         let next = if studio {
             Visibility::Visible
