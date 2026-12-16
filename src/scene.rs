@@ -298,7 +298,7 @@ pub fn setup(
             for (rig, h) in &kits {
                 spawn(Part::Rig(i, *rig), h.clone(), true);
             }
-            spawn(Part::Wind(i), shock.clone(), false);
+            spawn(Part::Wind(i), echo.clone(), false);
         }
     }
     commands.init_resource::<crate::fleet::Library>();
@@ -362,11 +362,19 @@ fn pose(g: &Match, s: &Session, i: usize) -> Option<Transform> {
     )
 }
 
+pub(crate) fn track_camera(at: Vec3) -> Transform {
+    Transform::from_translation(at + v(-3.096, 1.194, -2.164))
+        .looking_at(at + v(0., 1.269, -0.287), Vec3::Y)
+}
 fn viewpoint(s: &mut Session, g: &Match, dt: f32) -> Transform {
     let r = g.runners[s.local];
     if s.lobby() {
         s.fov = 0.944;
         return Transform::from_xyz(0.15, 1.08, -3.17).looking_at(v(0.08, 1.023, 0.), Vec3::Y);
+    }
+    if s.view == View::Stride {
+        s.fov = 0.881;
+        return track_camera(g.runners[1].p);
     }
     if s.view == View::Crossing {
         s.fov = 0.740;
@@ -544,7 +552,9 @@ pub fn venue(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn sync(
+    mut cast: ResMut<crate::stride::Cast>,
     mut s: ResMut<Session>,
     g: Res<Match>,
     clock: (
@@ -597,6 +607,10 @@ pub fn sync(
         && !s.connecting();
     let t = s.elapsed;
     let poses: [Option<Transform>; ATHLETES] = std::array::from_fn(|i| pose(&g, &s, i));
+    let frozen = (s.screen == crate::game::Screen::Paused && !s.online())
+        || g.winner.is_some()
+        || g.countdown > 0.;
+    cast.sample(&g, &poses, if frozen { 0. } else { dt }, s.subtick());
     let motion = animation.sample(&s, me, carrying, hands, dt);
     let open_left =
         !carrying && (matches!(me.rig, Rig::Nocturne | Rig::Shear) || me.hook.is_some());
@@ -685,6 +699,7 @@ pub fn sync(
                     })
             }
             Part::Body(i) => poses[i],
+            Part::Leg(i, _) if cast.live(i) => None,
             Part::Leg(i, sign) => poses[i].map(|base| {
                 let r = g.runners[i];
                 let stride = if studio {
@@ -706,6 +721,9 @@ pub fn sync(
                     }
                 })
                 .map(|base| {
+                    if let Some(tf) = cast.prop(i) {
+                        return tf;
+                    }
                     if rig == Rig::Nocturne && s.lobby() {
                         return base
                             * Transform::from_xyz(0.231, 1.103, -0.278)
@@ -786,12 +804,65 @@ pub fn sync(
                             .with_scale(v(w, w, start.distance(end))),
                     )
                 }),
-            Part::Wind(i) => poses[i]
-                .filter(|_| g.runners[i].rhythm.wind > 0)
-                .map(|mut base| {
-                    base.translation += Vec3::Y * 1.1;
-                    base.with_scale(Vec3::splat(0.55 + 0.08 * (t * 49.).sin()))
-                }),
+            Part::Wind(i) => poses[i].and_then(|base| {
+                let r = g.runners[i];
+                if studio || g.ball.holder == Some(i) {
+                    return None;
+                }
+                if r.rhythm.wind > 0 {
+                    if r.rig == Rig::Pulse
+                        && let Some(prop) = cast.prop(i)
+                    {
+                        let u = 1.
+                            - f32::from(r.rhythm.wind)
+                                / f32::from(accelerated::circuit::PULSE_CONTACT_TICKS);
+                        let radius = 0.155 + u * 0.125;
+                        return Some(
+                            Transform::from_translation(prop.transform_point(v(0., 0.546, -0.015)))
+                                .with_rotation(prop.rotation * Quat::from_rotation_y(u * 1.9))
+                                .with_scale(v(radius, 0.64, radius)),
+                        );
+                    }
+                    return Some(
+                        Transform::from_translation(base.translation + Vec3::Y * 1.1)
+                            .with_scale(Vec3::splat(0.45 + 0.05 * (t * 49.).sin())),
+                    );
+                }
+                if r.rig != Rig::Pulse {
+                    return None;
+                }
+                // Highlight the physical contact under a nearby runner only on
+                // a confirmed matching burst. Keep the projected scoring radius
+                // at its original authority-defined center, further downcourt.
+                let prop = cast.prop(i)?;
+                let age =
+                    accelerated::circuit::PULSE_SWING - accelerated::circuit::PULSE_AT - r.swing
+                        + s.subtick();
+                if !r.grounded
+                    || !(-0.0021..0.093).contains(&age)
+                    || !g.impacts.iter().any(|b| {
+                        b.side == team(i)
+                            && (b.radius - accelerated::circuit::PULSE_RADIUS).abs() < 0.02
+                            && (b.t - age).abs() < 0.041
+                            && b.p.distance_squared(r.mid()) < 11.56
+                    })
+                {
+                    return None;
+                }
+                let (tile, floor) = g.arena.ray(
+                    prop.transform_point(v(0., 0.754, -0.03)) + Vec3::Y * 0.23,
+                    Vec3::NEG_Y,
+                    0.69,
+                )?;
+                let normal = (Vec3::Y - g.arena.tiles[tile].grade).normalize();
+                let u = age.max(0.) / 0.093;
+                let radius = 0.24 + 0.56 * u;
+                Some(
+                    Transform::from_translation(floor + normal * 0.045)
+                        .with_rotation(Quat::from_rotation_arc(Vec3::Y, normal))
+                        .with_scale(v(radius, 0.94 * (1. - u), radius)),
+                )
+            }),
             Part::Cable(i) => g.runners[i]
                 .hook
                 .filter(|_| g.active(i) && !s.lobby())
@@ -849,7 +920,7 @@ pub fn sync(
                     side == b.side
                         && !(g.mode == Mode::Convoy
                             && (b.radius - accelerated::convoy::SCRAPE_RADIUS).abs() < 0.005)
-                        && (!hands || s.camera.translation.distance(b.p) > b.radius * 1.02 + 0.15)
+                        && s.camera.translation.distance(b.p) > b.radius * 1.02 + 0.15
                 })
                 .map(|b| {
                     let r = b.radius * (b.t / 0.36).clamp(0.03, 1.).sqrt();
@@ -904,18 +975,27 @@ pub fn sync(
     }
 }
 
+type Outfit = (accelerated::equipment::Suit, bool, bool);
+
 /// Rebuild only components whose twelve cosmetic indices changed. Materials are shared
 /// across a runner's pieces; replacing a handle releases the previous cached asset.
 #[allow(clippy::too_many_arguments)]
 pub fn refresh_kit(
+    mut commands: Commands,
+    mut cast: ResMut<crate::stride::Cast>,
     g: Res<Match>,
     s: Res<Session>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
-    mut parts: Query<(&Part, &mut Mesh3d, &mut MeshMaterial3d<StandardMaterial>)>,
+    mut parts: Query<(
+        Entity,
+        &Part,
+        &mut Mesh3d,
+        &mut MeshMaterial3d<StandardMaterial>,
+    )>,
     patina: Res<SuitPatina>,
     rigs: Res<RigProfiles>,
-    mut known: Local<Vec<Option<(accelerated::equipment::Suit, bool)>>>,
+    mut known: Local<Vec<Option<Outfit>>>,
     mut last_local: Local<Option<usize>>,
 ) {
     known.resize(g.count(), None);
@@ -924,7 +1004,7 @@ pub fn refresh_kit(
     if !s.lobby() {
         for (i, slot) in known.iter().enumerate() {
             let d = eye.distance_squared(g.runners[i].p);
-            let was_close = slot.is_some_and(|(_, high)| high);
+            let was_close = slot.is_some_and(|(_, high, _)| high);
             let limit = if was_close { 26.0 } else { 21.0 };
             if i != s.local && d < limit * limit && g.active(i) {
                 selected.push((i, d * if was_close { 0.77 } else { 1. }));
@@ -936,7 +1016,18 @@ pub fn refresh_kit(
         .iter()
         .take(10)
         .fold(1u128 << s.local, |bits, (i, _)| bits | (1u128 << i));
+    let active = if !s.lobby() && !s.view.studio() && g.mode != Mode::Convoy {
+        close & !(1u128 << s.local)
+    } else {
+        0
+    };
+    cast.retire(&mut commands, active, |entity| {
+        if let Ok((_, _, mut mesh, _)) = parts.get_mut(entity) {
+            mesh.0 = default();
+        }
+    });
     for (i, slot) in known.iter_mut().enumerate() {
+        let animate = active & (1u128 << i) != 0;
         if s.lobby() && i != s.local {
             continue;
         }
@@ -946,10 +1037,13 @@ pub fn refresh_kit(
         } else {
             g.kits[i]
         };
-        if *slot == Some((suit, high)) && (i != s.local || *last_local == Some(i)) {
+        if *slot == Some((suit, high, animate))
+            && animate == cast.live(i)
+            && (i != s.local || *last_local == Some(i))
+        {
             continue;
         }
-        *slot = Some((suit, high));
+        *slot = Some((suit, high, animate));
         let finish = suit.get(11);
         // At arm's length the sleeve should read as woven, not polished.
         let cuff = (i == s.local).then(|| {
@@ -967,13 +1061,19 @@ pub fn refresh_kit(
             perceptual_roughness: [0.41, 0.84, 0.22][finish],
             ..default()
         });
-        for (part, mut mesh, mut mat) in &mut parts {
+        for (entity, part, mut mesh, mut mat) in &mut parts {
             let model = match *part {
                 Part::Rig(j, rig) if i == j => {
                     mesh.0 =
                         if high { &rigs.near } else { &rigs.far }[team(i)][rig as usize].clone();
                     continue;
                 }
+                Part::Body(j) if i == j && animate => {
+                    mesh.0 = cast.fit(&mut commands, &mut meshes, i, entity, suit);
+                    mat.0 = finish.clone();
+                    continue;
+                }
+                Part::Leg(j, _) if i == j && animate => continue,
                 Part::Body(j) if i == j => {
                     if high {
                         art::suit(team(i), suit)

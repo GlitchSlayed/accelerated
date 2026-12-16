@@ -97,6 +97,8 @@ Open **Equipment**. Change the category and part with the left and right arrows,
 
 **Save loadout** keeps your selection in `accelerated-loadout.txt` in the working directory. The appearance travels with you into a room. It does not change speed, reach, collision or any ability. The Inspect row cycles through all six rigs and their histories. Each playlist decides which ones you can use.
 
+Watch the shoulders, hips and boots of the runners beside you. The ten nearest on-foot opponents and teammates within range use a 13-joint rig. Two hands share the same prop, the torso banks during wall runs and the knees fold into a Pulse landing. Distant runners use a simpler animation. The joints are cosmetic: the server still decides possession and contact.
+
 ![Wisp in the Equipment editor with its maker and night-courier history](docs/media/wardrobe.png)
 
 [Read the field guide](docs/FIELD_GUIDE.md) · [Browse the part catalog](src/equipment.rs)
@@ -204,6 +206,8 @@ cargo run --locked -- --capture swing.png --view swing
 cargo run --locked -- --mode circuit --view field-nocturne --capture night.png --tick 78
 cargo run --locked -- --mode circuit --view field-glint --capture counter.png --tick 172
 cargo run --locked -- --capture slam-frames --view cadence
+cargo run --locked -- --capture runner.png --view stride --tick 82
+cargo run --locked -- --capture runner-frames --view stride-sequence
 cargo run --locked -- --court ravel --team-size 8 --capture ravel.png --view arena --tick 158
 cargo run --locked -- --court bell-throat --capture bell.png --view arena --tick 201
 cargo run --locked -- --court lantern-cut --team-size 8 --capture lantern.png --view arena --tick 137
@@ -214,6 +218,8 @@ cargo run --locked -- --court fusebox --mode circuit --capture fusebox.png --vie
 cargo run --locked -- --mode convoy --frame 7 --capture lark.png --tick 115
 cargo run --locked -- --capture crossing.png --view crossing --tick 12
 ```
+
+Use `stride` for the third-person tracking shot on Floodwall. The solo runner starts moving at tick one, begins a Pulse action at tick 57 and makes contact at tick 82. `stride-sequence` writes 72 frames to a new directory; its default take starts on tick 20. Play at 60 fps, with the first ground response in `031.png`. The take runs scripted movement through the match, not a recording of a network session.
 
 The `crossing` view starts two skates on a converging line and renders the resulting contact. For close-ups, use `--view portrait` or `--view frame`. The `pulse` view isolates Bellweather at the gantry. The `swing` view pauses a scripted Orbitbreak play at Pulse contact. The `cadence` view writes 72 PNGs to a **new** directory, sampling every second simulation tick (60 frames per second of game time). Use `cadence-wide` for the same take at 94°. These are offscreen captures, not a performance measurement. The `breach`, `critical` and `recovery` views stage short Closed Circuit duels with scripted inputs, not substituted HUD values.
 

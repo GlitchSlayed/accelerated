@@ -8,7 +8,7 @@ The first courts share one simulation for bot matches, a player-hosted room and 
 - Five competitive playlists and one solo movement lab. Freight Relay adds ten frames, one passenger on crew frames, modular damage and service on an enlarged court.
 - Twelve independent cosmetic slots with thirty-six original parts, in-game maker histories, local save and visual replication.
 - Single-player bot fill and configurable rooms from one to 64 per side; 128-client loopback measured, WAN play unverified.
-- Original procedural hard-surface characters and gear, six playable rigs, two-team UI, scoreboard, a pre-match dispatch board and reactive sound cues.
+- Original procedural hard-surface characters and gear, a shared-mesh 13-joint rig for nearby runners, six playable rigs, two-team UI, scoreboard, a pre-match dispatch board and reactive sound cues.
 - Fixed-rate motion, slide chains, double jumps, wall runs, grappling and sections that fracture and reprint.
 - Offline WebGPU and landscape touch paths. [Build coverage](PREVIEWS.md) is separate from hardware validation.
 

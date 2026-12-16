@@ -47,6 +47,8 @@ pub(crate) mod sound;
 pub(crate) mod stadium;
 #[path = "station.rs"]
 pub(crate) mod station;
+#[path = "stride.rs"]
+pub(crate) mod stride;
 #[path = "touch.rs"]
 pub(crate) mod touch;
 #[path = "viaduct.rs"]

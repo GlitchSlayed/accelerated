@@ -31,6 +31,7 @@ pub enum View {
     Play,
     Arena,
     Crossing,
+    Stride,
     Sky,
     Kit,
     Portrait,
@@ -285,6 +286,37 @@ fn crossing_study(ticks: u32) -> Match {
     }
     game
 }
+// Follow slot one with a moving camera. Run normal server rules for the
+// whole take. Other athletes sit out; only the input edges are scripted.
+fn stride_tick(game: &mut Match) {
+    let mut slots = [Some(Input::default()); accelerated::sim::ATHLETES];
+    slots[1] = Some(Input {
+        aim: Vec3::NEG_Z,
+        wish: if game.tick < 65 || game.tick > 102 {
+            Vec3::NEG_Z
+        } else {
+            Vec3::ZERO
+        },
+        strike: game.tick == 56,
+        ..default()
+    });
+    game.tick_inputs(slots);
+}
+fn stride_study(ticks: u32) -> Match {
+    let mut game = Match::new(Mode::Break);
+    for r in &mut game.runners {
+        r.down = 180.;
+    }
+    game.runners[0].p = Vec3::new(6., 0., 10.);
+    game.runners[1].down = 0.;
+    game.runners[1].p = Vec3::new(1.14, 0., 17.);
+    game.runners[1].aim = Vec3::NEG_Z;
+    game.ball.pos = Vec3::new(0., 0.45, -12.);
+    for _ in 0..ticks {
+        stride_tick(&mut game);
+    }
+    game
+}
 fn pulse_study(ticks: u32) -> Match {
     let mut game = Match::new(Mode::Break);
     for t in 0..ticks {
@@ -342,6 +374,10 @@ pub fn run(options: Options) -> io::Result<()> {
                     }
                     View::Arena
                 }
+                "stride" | "stride-sequence" => {
+                    s.hud = false;
+                    View::Stride
+                }
                 "crossing" => {
                     s.hud = false;
                     View::Crossing
@@ -364,7 +400,15 @@ pub fn run(options: Options) -> io::Result<()> {
                     .tick
                     .unwrap_or(if s.view == View::Play { 97 } else { 134 });
                 if !s.view.studio() {
-                    if matches!(options.view.as_str(), "cadence" | "cadence-wide") {
+                    if s.view == View::Stride {
+                        s.strip = options.view == "stride-sequence";
+                        if s.strip
+                            && let Some(dir) = &options.capture
+                        {
+                            std::fs::create_dir(dir)?;
+                        }
+                        game = stride_study(options.tick.unwrap_or(if s.strip { 20 } else { 82 }));
+                    } else if matches!(options.view.as_str(), "cadence" | "cadence-wide") {
                         if options.view == "cadence-wide" {
                             s.front.fov_steps = 5;
                             s.fov = 94_f32.to_radians();
@@ -466,7 +510,13 @@ pub fn run(options: Options) -> io::Result<()> {
         .insert_resource(ClearColor(Color::srgb(0.024, 0.051, 0.089)))
         .add_systems(
             Startup,
-            (scene::setup, hud::setup, sound::setup, crate::touch::setup),
+            (
+                scene::setup,
+                hud::setup,
+                sound::setup,
+                crate::touch::setup,
+                crate::stride::stage,
+            ),
         )
         .add_systems(
             Update,
@@ -480,6 +530,7 @@ pub fn run(options: Options) -> io::Result<()> {
                 crate::deck::update_signals,
                 scene::venue,
                 scene::sync,
+                crate::stride::joints,
                 hud::sync,
                 crate::touch::sync,
                 sound::update,
@@ -840,6 +891,10 @@ fn strip_step(mut session: ResMut<Session>, mut game: ResMut<Match>, mut frame: 
         return;
     }
     for _ in 0..STRIP_JUMP {
+        if session.view == View::Stride {
+            stride_tick(&mut game);
+            continue;
+        }
         let strike = game.tick == 101;
         game.tick_play(Some(Input {
             aim: Vec3::NEG_Z,
@@ -903,6 +958,42 @@ fn interactive(session: Res<Session>) -> bool {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn stride_take_keeps_the_runner_clear_of_foreground_cover() {
+        let mut g = super::stride_study(20);
+        for _ in 0..super::STRIP_FRAMES {
+            let p = g.runners[1].p;
+            let eye = crate::scene::track_camera(p).translation;
+            for height in [0.08, 0.97, 1.87] {
+                assert!(
+                    g.arena.clear(eye, p + bevy::prelude::Vec3::Y * height),
+                    "camera blocked, tick {}",
+                    g.tick
+                );
+            }
+            for _ in 0..super::STRIP_JUMP {
+                super::stride_tick(&mut g);
+            }
+        }
+    }
+    #[test]
+    fn stride_capture_observes_an_actual_sprint_and_contact_tick() {
+        let mut g = super::stride_study(56);
+        assert!(g.runners[1].v.length() > 8.);
+        for _ in 0..26 {
+            assert_eq!(g.runners[1].rhythm.sequence, 0);
+            super::stride_tick(&mut g);
+        }
+        assert_eq!(g.tick, 82);
+        assert_eq!(g.runners[1].rhythm.sequence, 1);
+        assert!(g.runners[1].grounded);
+        assert!(g.runners[1].swing > 0.);
+        for _ in 0..80 {
+            super::stride_tick(&mut g);
+        }
+        assert_eq!(g.runners[1].rhythm.sequence, 1);
+        assert!(g.runners[1].v.length() > 8.);
+    }
     #[test]
     fn crossing_capture_uses_an_actual_side_contact() {
         use super::{Mode, crossing_study};

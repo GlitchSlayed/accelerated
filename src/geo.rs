@@ -59,6 +59,9 @@ impl Model {
             }
         }
     }
+    pub fn points(&self) -> &[[f32; 3]] {
+        &self.pos
+    }
     pub fn finish(self) -> Mesh {
         self.surface(None)
     }

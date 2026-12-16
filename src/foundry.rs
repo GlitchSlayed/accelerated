@@ -914,6 +914,10 @@ pub fn instrumentation(m: &mut Model, side: usize) {
 /// Runner frame: 1.98 m with a 1.06 m hip pivot. The pressure liner traces
 /// the joints; the external casting stops short of flexion at the elbow/knee.
 pub fn runner(side: usize, kit: Suit) -> Model {
+    bind_runner(side, kit, &mut crate::stride::Cuts::default())
+}
+
+pub fn bind_runner(side: usize, kit: Suit, cuts: &mut crate::stride::Cuts) -> Model {
     let mut m = Model::default();
     let paint = pigment(side);
     let ceramic = ceramic(kit);
@@ -1134,7 +1138,9 @@ pub fn runner(side: usize, kit: Suit) -> Model {
             }
             m.bar(p(0.151, 1.118, 0.037), p(0.219, 1.126 - l, 0.092), 0.008, c);
         }
-        arm(&mut m, side, f, kit);
+        let first = m.points().len();
+        let fore = arm(&mut m, side, f, kit);
+        cuts.arms[usize::from(f > 0.)] = [first, fore, m.points().len()];
     }
     if kit.get(6) == 2 {
         m.ring(v(0., 1.558, 0.189), v(-0.11, 0.32, 1.), 0.267, 0.016, c, 2.);
@@ -1159,6 +1165,7 @@ pub fn runner(side: usize, kit: Suit) -> Model {
             );
         }
     }
+    cuts.helmet = m.points().len();
     m.add(
         helmet(side, kit),
         v(0., 1.832, -0.043),
@@ -1168,7 +1175,7 @@ pub fn runner(side: usize, kit: Suit) -> Model {
     m
 }
 
-fn arm(m: &mut Model, side: usize, f: f32, kit: Suit) {
+fn arm(m: &mut Model, side: usize, f: f32, kit: Suit) -> usize {
     let paint = pigment(side);
     let c = signal(side, kit);
     let extended = f < 0.;
@@ -1266,6 +1273,7 @@ fn arm(m: &mut Model, side: usize, f: f32, kit: Suit) {
     m.add(sleeve, a, q, Vec3::ONE);
     m.contour(elbow, v(0.111, 0.112, 0.124), RUBBER);
     m.ring(elbow + Vec3::X * f * 0.051, Vec3::X, 0.035, 0.009, EDGE, 1.);
+    let fore_start = m.points().len();
     let mut fore = Model::default();
     fore.loft(
         Vec3::ZERO,
@@ -1384,6 +1392,7 @@ fn arm(m: &mut Model, side: usize, f: f32, kit: Suit) {
         m.orb(thumb, 0.015, 7, OXIDE, 1.);
         m.bar(thumb, thumb + v(0.032, -0.012, -0.012), 0.023, GRAPHITE);
     }
+    fore_start
 }
 
 pub fn stride(side: usize, f: f32, kit: Suit) -> Model {
