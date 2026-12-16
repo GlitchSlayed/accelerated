@@ -1,13 +1,20 @@
 //! Original modular freight craft. Every vehicle has four detachable visual
 //! sections, shared per paint and frame, independent of the motion proxy.
-use crate::geo::*;
+use crate::{
+    gear::{GROUND, Layout},
+    geo::*,
+};
 use accelerated::convoy::{Drive, FLEET};
 use bevy::prelude::*;
 use std::f32::consts::TAU;
 
 pub const PARTS: usize = 5;
 #[derive(Resource, Default)]
-pub struct Library(pub Vec<[Handle<Mesh>; PARTS]>);
+pub struct Library(pub Vec<[Handle<Mesh>; PARTS]>, Vec<Rolling>);
+struct Rolling {
+    wheel: Handle<Mesh>,
+    sides: [Handle<Mesh>; 2],
+}
 impl Library {
     pub fn bake(meshes: &mut Assets<Mesh>) -> Self {
         let mut all = Vec::new();
@@ -26,17 +33,43 @@ impl Library {
                 }));
             }
         }
-        Self(all)
+        let mut detail = vec![];
+        for side in 0..2 {
+            for frame in GROUND {
+                detail.push(Rolling {
+                    wheel: meshes.add(Layout::new(frame).wheel(side).finish()),
+                    sides: std::array::from_fn(|i| {
+                        meshes.add(module(side, frame, 1 + i, true).finish())
+                    }),
+                });
+            }
+        }
+        Self(all, detail)
+    }
+    fn rolling(&self, side: usize, frame: usize) -> &Rolling {
+        &self.1[side * GROUND.len() + GROUND.iter().position(|&i| i == frame).unwrap()]
+    }
+    pub fn wheel(&self, side: usize, frame: usize) -> &Handle<Mesh> {
+        &self.rolling(side, frame).wheel
+    }
+    pub fn rail(&self, side: usize, frame: usize, part: usize) -> &Handle<Mesh> {
+        &self.rolling(side, frame).sides[part - 1]
     }
     pub fn get(&self, side: usize, frame: u8, module: usize, far: bool) -> &Handle<Mesh> {
         &self.0[(side + usize::from(far) * 2) * FLEET.len() + frame as usize][module]
     }
 }
 pub fn build(side: usize, index: usize, part: usize) -> Model {
+    module(side, index, part, false)
+}
+fn module(side: usize, index: usize, part: usize, rolling: bool) -> Model {
     let mut m = Model::default();
     let spec = &FLEET[index];
     if spec.drive == Drive::Skate {
         return crate::skate::build(side, index, part);
+    }
+    if spec.drive == Drive::Track && part != 3 {
+        return crate::road::build(side, index, part, rolling);
     }
     let paint = [0x285563, 0x823523][side];
     let flare = accent(side);
@@ -121,79 +154,7 @@ pub fn build(side: usize, index: usize, part: usize) -> Model {
             let f = if part == 1 { -1. } else { 1. };
             let x = f * span;
             match spec.drive {
-                Drive::Track => {
-                    let axles = if index == 4 {
-                        5
-                    } else if index == 2 {
-                        3
-                    } else {
-                        2
-                    };
-                    for k in 0..axles {
-                        let z = long * (-0.62 + 1.24 * k as f32 / (axles - 1) as f32);
-                        let r = if index == 4 { 0.245 } else { 0.359 };
-                        let p = v(x, r + 0.029, z);
-                        m.arc(
-                            p,
-                            Vec3::X,
-                            r * 0.77,
-                            r * 0.56,
-                            0.251,
-                            [0., TAU],
-                            24,
-                            BLACK,
-                            1.,
-                        );
-                        m.arc(
-                            p,
-                            Vec3::X,
-                            r * 0.41,
-                            r * 0.34,
-                            0.242,
-                            [0., TAU],
-                            18,
-                            STEEL,
-                            1.,
-                        );
-                        m.ring(
-                            p + Vec3::X * f * 0.121,
-                            Vec3::X,
-                            r * 0.645,
-                            0.012,
-                            flare,
-                            1.9,
-                        );
-                        for k in 0..6 {
-                            let angle = TAU * k as f32 / 6.;
-                            m.bar(
-                                p,
-                                p + v(0., angle.cos(), angle.sin()) * r * 0.57,
-                                0.049,
-                                SLATE,
-                            );
-                        }
-                    }
-                    if index == 4 {
-                        m.contour(v(x, 0.565, 0.), v(0.431, 0.519, 2.3), paint);
-                        for k in 0..8 {
-                            m.panel(
-                                v(x * 1.24, 0.54, k as f32 * 0.285 - 0.96),
-                                v(0.064, 0.33, 0.205),
-                                STEEL,
-                            );
-                        }
-                    } else {
-                        m.hull(
-                            v(x, y + 0.29, -long * 0.60),
-                            v(0.387, 0.141, 0.94),
-                            0.57,
-                            0.82,
-                            v(0., 0., 0.164),
-                            paint,
-                        );
-                    }
-                }
-                Drive::Skate => unreachable!("skates have their own mesh set"),
+                Drive::Track | Drive::Skate => unreachable!("separate road bodies and skates"),
                 Drive::Air => {
                     let lift = if index == 6 { 0.58 } else { 0.187 };
                     let tip = v(x * 2.21, y + lift, 0.327);
@@ -394,80 +355,7 @@ fn layer(m: &mut Model, side: usize, index: usize, part: usize, span: f32, long:
                 }
             }
             1 | 2 if (part == 1) == (f < 0.) => match drive {
-                Drive::Track => {
-                    let n = match index {
-                        2 => 3,
-                        4 => 5,
-                        _ => 2,
-                    };
-                    let r = if index == 4 { 0.245 } else { 0.359 };
-                    for k in 0..n {
-                        let z = long * (-0.62 + 1.24 * k as f32 / (n - 1) as f32);
-                        let at = v(x, r + 0.029, z);
-                        for j in 0..25 {
-                            let theta = TAU * j as f32 / 25.;
-                            let p = at + v(0., theta.cos(), theta.sin()) * r * 1.044;
-                            let d = v(0., -theta.sin(), theta.cos()) * 0.021;
-                            m.beam(
-                                p - Vec3::X * 0.126 - d,
-                                p + Vec3::X * 0.126 + d,
-                                r * 0.174,
-                                0.041,
-                                if j % 2 == 0 { 0x242d33 } else { 0x30383e },
-                                1.,
-                            );
-                        }
-                        let cap = at + Vec3::X * 0.149 * f;
-                        m.arc(
-                            cap,
-                            Vec3::X,
-                            r * 0.34,
-                            r * 0.367,
-                            0.046,
-                            [0., TAU],
-                            24,
-                            steel,
-                            1.,
-                        );
-                        m.arc(
-                            cap,
-                            Vec3::X,
-                            r * 0.198,
-                            r * 0.209,
-                            0.058,
-                            [0., TAU],
-                            12,
-                            finish,
-                            1.,
-                        );
-                        if k == 0 || k == n - 1 {
-                            let deflector = at + Vec3::Y * r * 1.197;
-                            m.hull(
-                                deflector,
-                                v(0.439, 0.144, 0.73),
-                                0.42,
-                                0.82,
-                                Vec3::Z * 0.144,
-                                ceramic,
-                            );
-                            m.beam(
-                                deflector + v(0.171 * f, 0.014, 0.208),
-                                deflector + v(0.171 * f, -0.016, -0.199),
-                                0.042,
-                                0.053,
-                                seam,
-                                1.,
-                            );
-                            m.bar(
-                                deflector + v(-0.11, 0.024, 0.387),
-                                deflector + v(0.11, 0.024, 0.387),
-                                0.039,
-                                light,
-                            );
-                        }
-                    }
-                }
-                Drive::Skate => unreachable!("skates have their own mesh set"),
+                Drive::Track | Drive::Skate => unreachable!("separate road bodies and skates"),
                 Drive::Air => {
                     let lift = if index == 6 { 0.58 } else { 0.187 };
                     let tip = v(x * 2.21, y + lift, 0.327);

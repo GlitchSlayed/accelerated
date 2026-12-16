@@ -244,11 +244,20 @@ pub fn mount_fleet(
     }
     *count = wanted;
     if wanted == 0 {
-        fleet.0.clear();
+        *fleet = default();
         return;
     }
     if fleet.0.is_empty() {
         *fleet = crate::fleet::Library::bake(&mut meshes);
+    }
+    for w in 0..crate::gear::pool(wanted) {
+        commands.spawn((
+            Chassis,
+            Part::Wheel(w),
+            Mesh3d(fleet.wheel(0, 0).clone()),
+            MeshMaterial3d(surfaces.enamel.clone()),
+            Visibility::Hidden,
+        ));
     }
     for i in 0..wanted {
         for module in 0..crate::fleet::PARTS {
@@ -323,10 +332,12 @@ mod tests {
         assert_eq!(
             n,
             app.world().resource::<Match>().count() * crate::fleet::PARTS
+                + crate::gear::pool(app.world().resource::<Match>().count())
         );
         assert_eq!(
             len,
             4 * accelerated::convoy::FLEET.len() * crate::fleet::PARTS
+                + 6 * crate::gear::GROUND.len()
         );
         println!("FREIGHT: models={len} packed={bytes}");
         let first = app
@@ -336,7 +347,14 @@ mod tests {
             .id();
         app.world_mut().resource_mut::<Match>().teams =
             accelerated::format::Teams::new(64).unwrap();
-        assert_eq!(update(&mut app), (128 * crate::fleet::PARTS, len, bytes));
+        assert_eq!(
+            update(&mut app),
+            (
+                128 * crate::fleet::PARTS + crate::gear::pool(128),
+                len,
+                bytes
+            )
+        );
         assert_eq!(
             app.world()
                 .resource::<crate::fleet::Library>()

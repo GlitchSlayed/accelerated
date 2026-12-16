@@ -36,7 +36,7 @@ Options:
   --mode break|relay|slip|circuit|convoy|free          Free Run is solo only
   --bind IP:PORT                         Default 0.0.0.0:38130 for --host and --server
   --seconds N                            Limit --bot or --simulate duration
-  --view play|crossing|breach|critical|recovery|arena|sky|kit|frame|pulse|swing|cadence|cadence-wide|stride|stride-sequence|portrait|lineup|menu|wardrobe|nocturne             Set the capture view
+  --view play|crossing|breach|critical|recovery|arena|sky|kit|frame|pulse|swing|cadence|cadence-wide|stride|stride-sequence|motor|motor-sequence|portrait|lineup|menu|wardrobe|nocturne             Set the capture view
   --frame N                              Show ride 1 through 10 in a Freight Relay capture
   --tick N                               Advance a capture to simulation tick N";
 impl Options {
@@ -160,6 +160,8 @@ impl Options {
                             | "cadence-wide"
                             | "stride"
                             | "stride-sequence"
+                            | "motor"
+                            | "motor-sequence"
                             | "frame"
                             | "portrait"
                             | "lineup"
@@ -214,6 +216,13 @@ impl Options {
         }
         if opt.touch && (opt.host || opt.join.is_some() || opt.headless || opt.sim || opt.bot) {
             return Err("Touch preview is for offline graphical sessions only.".into());
+        }
+        if matches!(opt.view.as_str(), "motor" | "motor-sequence")
+            && (opt.mode != Mode::Convoy || opt.capture.is_none() || course != Course::Standard)
+        {
+            return Err(
+                "Motor studies require --capture and --mode convoy on the standard court.".into(),
+            );
         }
         if opt.frame.is_some() && (opt.mode != Mode::Convoy || opt.capture.is_none()) {
             return Err("--frame applies only to --mode convoy --capture.".to_owned());

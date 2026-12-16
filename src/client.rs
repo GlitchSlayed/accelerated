@@ -21,6 +21,8 @@ pub(crate) mod front;
 pub(crate) mod fusebox;
 #[path = "game.rs"]
 pub(crate) mod game;
+#[path = "gear.rs"]
+pub(crate) mod gear;
 #[path = "geo.rs"]
 pub(crate) mod geo;
 #[path = "horizon.rs"]
@@ -35,6 +37,8 @@ pub(crate) mod port;
 pub(crate) mod prism;
 #[path = "pulse.rs"]
 pub(crate) mod pulse;
+#[path = "road.rs"]
+pub(crate) mod road;
 #[path = "scene.rs"]
 pub(crate) mod scene;
 #[path = "silt.rs"]

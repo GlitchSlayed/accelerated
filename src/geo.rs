@@ -432,6 +432,25 @@ mod tests {
         }
     }
     #[test]
+    fn articulated_road_frames_keep_valid_normals_and_a_bounded_near_budget() {
+        for side in 0..2 {
+            for frame in crate::gear::GROUND {
+                let layout = crate::gear::Layout::new(frame);
+                let mut count = inspect(&layout.wheel(side)) * layout.axles * 2;
+                for part in 0..crate::fleet::PARTS {
+                    let component = if part == 3 {
+                        crate::fleet::build(side, frame, part)
+                    } else {
+                        crate::road::build(side, frame, part, true)
+                    };
+                    count += inspect(&component);
+                }
+                println!("rolling {frame}/{side}: {count} triangles");
+                assert!((16000..42000).contains(&count));
+            }
+        }
+    }
+    #[test]
     fn all_light_rigs_are_finite_and_have_a_readable_distance_budget() {
         let open = inspect(&crate::art::free_hand());
         assert_eq!(open, inspect(&crate::art::fist(-1.)));

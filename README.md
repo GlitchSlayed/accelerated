@@ -156,6 +156,10 @@ Pick **Freight Relay** under Playlists or Create Room. For a dedicated server us
 - Near a friendly crew frame, hold **E** or the right mouse button to ride. Release to leave. If every exit is blocked, you stay seated until a clear spot opens. Each compatible frame currently carries one passenger. **Left mouse** uses the assigned rig, or throws the core if you have it. **F** passes.
 - Four outer modules can break away. Lost modules reduce drive, steering, boost and air lift in that order. Your shield recovers but the modules stay off until repaired or reprinted. **Z** on Weaver repairs a nearby group, one module per vehicle. On Vesper it restores shields at the nearest side relay. Both actions share the boost cooldown.
 
+![Bell Cart following the transfer rail, from a scripted in-engine run](docs/media/bell-cart.png)
+
+The four road frames have different profiles: Needle crouches under a low visor, Bell Cart carries the route reader on its roof, Turnpike has three axles and Bedrock rides on ten small wheels. Watch the amber mark on a tire. The wheels turn with distance traveled, stop when the frame stops, and come away with their side modules. Farther traffic uses simplified wheels.
+
 ![Mistral and Weaver trading paint in a staged Freight Relay crossing](docs/media/skates.png)
 
 Mistral carries low split skids. Vesper has paired violet signal vanes and Weaver carries the casting shop’s twin repair spools. The chassis leans under steering, braking and landing, but the movement never alters the hit area. Turn off camera motion with **F2** to remove the extra movement.
@@ -216,10 +220,14 @@ cargo run --locked -- --court perihelion --team-size 32 --capture perihelion.png
 cargo run --locked -- --capture sky.png --view sky
 cargo run --locked -- --court fusebox --mode circuit --capture fusebox.png --view arena --tick 122
 cargo run --locked -- --mode convoy --frame 7 --capture lark.png --tick 115
+cargo run --locked -- --mode convoy --frame 2 --view motor --tick 116 --capture bell-cart.png
+cargo run --locked -- --mode convoy --frame 2 --view motor-sequence --capture cart-frames
 cargo run --locked -- --capture crossing.png --view crossing --tick 12
 ```
 
 Use `stride` for the third-person tracking shot on Floodwall. The solo runner starts moving at tick one, begins a Pulse action at tick 57 and makes contact at tick 82. `stride-sequence` writes 72 frames to a new directory; its default take starts on tick 20. Play at 60 fps, with the first ground response in `031.png`. The take runs scripted movement through the match, not a recording of a network session.
+
+Use `motor` on the standard Freight court for a low tracking shot. `motor-sequence` follows the same driver from tick 10 through 152 in 72 frames. The driver accelerates, turns across the stripe, then brakes. Try frames **1**, **2**, **3** and **5** for the road fleet. Both studies use local match rules and scripted input.
 
 The `crossing` view starts two skates on a converging line and renders the resulting contact. For close-ups, use `--view portrait` or `--view frame`. The `pulse` view isolates Bellweather at the gantry. The `swing` view pauses a scripted Orbitbreak play at Pulse contact. The `cadence` view writes 72 PNGs to a **new** directory, sampling every second simulation tick (60 frames per second of game time). Use `cadence-wide` for the same take at 94°. These are offscreen captures, not a performance measurement. The `breach`, `critical` and `recovery` views stage short Closed Circuit duels with scripted inputs, not substituted HUD values.
 

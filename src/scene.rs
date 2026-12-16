@@ -54,6 +54,7 @@ pub enum Part {
     Wind(usize),
     Body(usize),
     Vehicle(usize, usize),
+    Wheel(usize),
     Leg(usize, f32),
     Rig(usize, Rig),
     Cable(usize),
@@ -366,11 +367,25 @@ pub(crate) fn track_camera(at: Vec3) -> Transform {
     Transform::from_translation(at + v(-3.096, 1.194, -2.164))
         .looking_at(at + v(0., 1.269, -0.287), Vec3::Y)
 }
+pub(crate) fn motor_camera(p: Vec3, tick: u64) -> Transform {
+    let phase = ((tick as f32 - 10.) / 142.).clamp(0., 1.);
+    let angle = 0.08 + 0.74 * phase;
+    let eye = p + v(
+        -3.58 * angle.cos(),
+        0.71 + 0.85 * phase,
+        -3.58 * angle.sin(),
+    );
+    Transform::from_translation(eye).looking_at(p + v(0., 0.72, -0.09), Vec3::Y)
+}
 fn viewpoint(s: &mut Session, g: &Match, dt: f32) -> Transform {
     let r = g.runners[s.local];
     if s.lobby() {
         s.fov = 0.944;
         return Transform::from_xyz(0.15, 1.08, -3.17).looking_at(v(0.08, 1.023, 0.), Vec3::Y);
+    }
+    if s.view == View::Motor {
+        s.fov = 0.731;
+        return motor_camera(r.p, g.tick);
     }
     if s.view == View::Stride {
         s.fov = 0.881;
@@ -561,13 +576,14 @@ pub fn sync(
         Res<Time>,
         Local<crate::kinetics::Animator>,
         Local<crate::fleet::Springs>,
+        Local<crate::gear::Detail>,
     ),
     mut lights: Query<&mut Visibility, (With<Studio>, Without<Part>)>,
     mut cameras: Query<OrbitCamera<'_>, (With<PilotCamera>, Without<Part>)>,
     fleet: Res<crate::fleet::Library>,
     mut pieces: Query<Visual<'_>, Without<PilotCamera>>,
 ) {
-    let (time, mut animation, mut springs) = clock;
+    let (time, mut animation, mut springs, mut detail) = clock;
     let dt = if s.strip {
         crate::game::STRIP_JUMP as f32 * accelerated::sim::DT
     } else if s.capture.is_some() {
@@ -615,6 +631,33 @@ pub fn sync(
     let open_left =
         !carrying && (matches!(me.rig, Rig::Nocturne | Rig::Shear) || me.hook.is_some());
     let tilts = springs.sample(&g, dt, s.smoothing && !studio);
+    let mut vehicles = [None; ATHLETES];
+    if g.mode == Mode::Convoy && !studio {
+        for (i, body) in vehicles.iter_mut().enumerate().take(g.count()) {
+            let rider = g.runners[i];
+            if !g.active(i) || rider.ride.driver.is_some() {
+                continue;
+            }
+            let mut p = rider.p;
+            if i == local && s.view == View::Play {
+                p += s.view_offset;
+            }
+            let yaw = (-rider.aim.x).atan2(-rider.aim.z);
+            let tilt = tilts[i];
+            *body =
+                Some(
+                    Transform::from_translation(p + Vec3::Y * tilt.y)
+                        .with_rotation(Quat::from_euler(EulerRot::YXZ, yaw, tilt.x, tilt.z)),
+                );
+        }
+    }
+    detail.sample(
+        &g,
+        &vehicles,
+        &tilts,
+        s.camera.translation,
+        if frozen { 0. } else { dt },
+    );
     let grip = |sign: f32, attachment: bool| s.camera * motion.pose(sign, attachment);
     for (part, mut tf, mut vis, mut mesh) in &mut pieces {
         let next = match *part {
@@ -670,32 +713,31 @@ pub fn sync(
                     )
                 })
             }
+            Part::Wheel(w) => detail.wheels.get(w).map(|wheel| {
+                let h = fleet.wheel(wheel.paint, wheel.frame);
+                if mesh.0 != *h {
+                    mesh.0 = h.clone();
+                }
+                wheel.tf
+            }),
             Part::Vehicle(i, module) => {
                 let rider = g.runners[i];
-                (g.mode == Mode::Convoy
-                    && !s.lobby()
-                    && !s.view.studio()
-                    && g.active(i)
-                    && rider.ride.driver.is_none()
-                    && (module == 0 || rider.ride.lost & (1u8 << (module - 1)) == 0))
-                    .then(|| {
-                        let h = fleet.get(
-                            team(i),
-                            rider.ride.frame,
-                            module,
-                            s.camera.translation.distance_squared(rider.p) > 28. * 28.,
-                        );
+                vehicles[i]
+                    .filter(|_| module == 0 || rider.ride.lost & (1u8 << (module - 1)) == 0)
+                    .inspect(|_| {
+                        let h = if matches!(module, 1 | 2) && detail.live(i) {
+                            fleet.rail(team(i), rider.ride.frame as usize, module)
+                        } else {
+                            fleet.get(
+                                team(i),
+                                rider.ride.frame,
+                                module,
+                                s.camera.translation.distance_squared(rider.p) > 28. * 28.,
+                            )
+                        };
                         if mesh.0 != *h {
                             mesh.0 = h.clone();
                         }
-                        let mut p = rider.p;
-                        if i == local && s.view == View::Play {
-                            p += s.view_offset;
-                        }
-                        let yaw = (-rider.aim.x).atan2(-rider.aim.z);
-                        let tilt = tilts[i];
-                        Transform::from_translation(p + Vec3::Y * tilt.y)
-                            .with_rotation(Quat::from_euler(EulerRot::YXZ, yaw, tilt.x, tilt.z))
                     })
             }
             Part::Body(i) => poses[i],

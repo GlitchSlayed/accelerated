@@ -58,12 +58,12 @@ Close models and distant silhouettes are separate meshes. Up to ten nearby runne
 
 ## Freight Relay
 
-The league kept ten dispatch numbers from the evacuation. The frame you choose determines how you move. All four outer sections can be lost separately from the central carriage. In a crew frame, the second player gets a Chorus link until they disembark.
+The league kept ten dispatch numbers from the evacuation. The amber tire mark was once a chalk line. During the blackout a yard marshal could see a stalled wheel from the far platform. The new wheels carry it in enamel. The frame you choose determines how you move. All four outer sections can be lost separately from the central carriage. In a crew frame, the second player gets a Chorus link until they disembark.
 
 | Key | Frame | Workshop | Role / rig | What survived |
 | --- | --- | --- | --- | --- |
 | 1 | Needle | Quiet Hours | Solo scout / Glint | A dispatch rider ducked under the last closing station door. The enamel scratch is part of every livery. |
-| 2 | Bell Cart | Harbor Nine | Crew runner / Chorus | Yard bells had two operators, one coming on duty while the other slept in the cab. |
+| 2 | Bell Cart | Harbor Nine | Crew runner / Chorus | Yard bells had two operators, one coming on duty while the other slept in the cab. The roof reader scanned the gate number to wake the next shift. |
 | 3 | Turnpike | Dawn Union | Crew transport / Glint | Its open deck carried the first relief shift to the gap. Their numbered seats became the team roster. |
 | 4 | Mistral | East Loom | Side skate / Chorus | The ferry went sideways wherever the dock wind turned. Local couriers made that drift a sport. |
 | 5 | Bedrock | Kiln Four | Heavy breaker / Pulse | Five black wheels flank each side, one for each casting crew that brought a furnace mascot to the league. |

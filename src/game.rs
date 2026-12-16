@@ -32,6 +32,7 @@ pub enum View {
     Arena,
     Crossing,
     Stride,
+    Motor,
     Sky,
     Kit,
     Portrait,
@@ -286,6 +287,43 @@ fn crossing_study(ticks: u32) -> Match {
     }
     game
 }
+// A single driver accelerates, cuts across the center stripe, then brakes.
+// Identical input rules to a live Freight Relay match; the dolly is capture-only.
+fn motor_tick(game: &mut Match) {
+    let mut slots = [Some(Input::default()); accelerated::sim::ATHLETES];
+    let cut = ((game.tick as f32 - 39.) * 0.043)
+        .clamp(0., std::f32::consts::PI)
+        .sin();
+    let yaw = 0.29 * cut;
+    slots[0] = Some(Input {
+        aim: Vec3::new(yaw.sin(), 0., -yaw.cos()),
+        wish: if game.tick < 129 {
+            Vec3::NEG_Z
+        } else {
+            Vec3::ZERO
+        },
+        slide: game.tick >= 129,
+        ..default()
+    });
+    game.tick_inputs(slots);
+}
+fn motor_study(ticks: u32, frame: u8) -> Match {
+    let mut game = Match::new(Mode::Convoy);
+    for r in &mut game.runners {
+        r.down = 180.;
+    }
+    let r = &mut game.runners[0];
+    r.p = Vec3::new(-0.76, 0., 26.);
+    r.down = 0.;
+    r.aim = Vec3::NEG_Z;
+    r.ride.frame = frame;
+    r.rig = r.ride.spec().rig;
+    game.ball.pos = Vec3::new(0., 0.45, -25.);
+    for _ in 0..ticks {
+        motor_tick(&mut game);
+    }
+    game
+}
 // Follow slot one with a moving camera. Run normal server rules for the
 // whole take. Other athletes sit out; only the input edges are scripted.
 fn stride_tick(game: &mut Match) {
@@ -374,6 +412,10 @@ pub fn run(options: Options) -> io::Result<()> {
                     }
                     View::Arena
                 }
+                "motor" | "motor-sequence" => {
+                    s.hud = false;
+                    View::Motor
+                }
                 "stride" | "stride-sequence" => {
                     s.hud = false;
                     View::Stride
@@ -400,14 +442,21 @@ pub fn run(options: Options) -> io::Result<()> {
                     .tick
                     .unwrap_or(if s.view == View::Play { 97 } else { 134 });
                 if !s.view.studio() {
-                    if s.view == View::Stride {
-                        s.strip = options.view == "stride-sequence";
+                    if matches!(s.view, View::Stride | View::Motor) {
+                        s.strip = options.view.ends_with("-sequence");
                         if s.strip
                             && let Some(dir) = &options.capture
                         {
                             std::fs::create_dir(dir)?;
                         }
-                        game = stride_study(options.tick.unwrap_or(if s.strip { 20 } else { 82 }));
+                        game = if s.view == View::Motor {
+                            motor_study(
+                                options.tick.unwrap_or(if s.strip { 10 } else { 82 }),
+                                options.frame.unwrap_or(1),
+                            )
+                        } else {
+                            stride_study(options.tick.unwrap_or(if s.strip { 20 } else { 82 }))
+                        };
                     } else if matches!(options.view.as_str(), "cadence" | "cadence-wide") {
                         if options.view == "cadence-wide" {
                             s.front.fov_steps = 5;
@@ -891,6 +940,10 @@ fn strip_step(mut session: ResMut<Session>, mut game: ResMut<Match>, mut frame: 
         return;
     }
     for _ in 0..STRIP_JUMP {
+        if session.view == View::Motor {
+            motor_tick(&mut game);
+            continue;
+        }
         if session.view == View::Stride {
             stride_tick(&mut game);
             continue;
@@ -958,6 +1011,43 @@ fn interactive(session: Res<Session>) -> bool {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn drive_take_follows_the_whole_wheelbase_across_the_cut() {
+        for frame in [0, 1, 2, 4] {
+            let mut g = super::motor_study(10, frame);
+            let mut peak = 0f32;
+            for _ in 0..super::STRIP_FRAMES {
+                let r = g.runners[0];
+                peak = peak.max(r.v.length());
+                let eye = crate::scene::motor_camera(r.p, g.tick).translation;
+                for (x, y, z) in [
+                    (0., 0.71, 0.),
+                    (-0.79, 0.14, 1.),
+                    (-0.79, 0.15, -1.),
+                    (0., 1.25, 0.),
+                ] {
+                    assert!(
+                        g.arena.clear(eye, r.p + bevy::prelude::Vec3::new(x, y, z)),
+                        "frame {frame}: camera blocked tick {}, p={:?}",
+                        g.tick,
+                        r.p
+                    );
+                }
+                assert!(
+                    r.grounded,
+                    "frame {frame} off ground tick {}, p={:?}",
+                    g.tick, r.p
+                );
+                for _ in 0..super::STRIP_JUMP {
+                    super::motor_tick(&mut g);
+                }
+            }
+            assert!(
+                peak > 14. && g.runners[0].v.length() < 0.57 * peak,
+                "frame {frame} failed to brake"
+            );
+        }
+    }
     #[test]
     fn stride_take_keeps_the_runner_clear_of_foreground_cover() {
         let mut g = super::stride_study(20);

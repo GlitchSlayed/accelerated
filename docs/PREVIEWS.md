@@ -49,7 +49,7 @@ Use `cargo build --locked --profile preview` for local iterations. The [Cargo pr
 
 ## Geometry residency
 
-The main menu and equipment showcase no longer construct the courts or Freight catalogue. The selected court warms when a room opens, stays mounted through play and pause, and releases its asset handles when you leave. Freight shares its catalogue across riders and mounts only five chassis pieces per occupied or reservable slot. A court or catalogue is still built synchronously at entry, so this is not a promise of hitch-free loading.
+The main menu and equipment showcase no longer construct the courts or Freight catalogue. The selected court warms when a room opens, stays mounted through play and pause, and releases its asset handles when you leave. Freight shares its catalogue across riders and mounts five chassis pieces per occupied or reservable slot. A shared pool of at most 80 moving wheels serves up to eight nearby ground vehicles. The next closest vehicles use static wheel geometry, so overflow does not lose a whole side. A court or catalogue is still built synchronously at entry, so this is not a promise of hitch-free loading.
 
 To reproduce the asset-lifetime checks, including the full geometry survey:
 
@@ -57,6 +57,8 @@ To reproduce the asset-lifetime checks, including the full geometry survey:
 cargo test --locked --bin accelerated client::deck -- --include-ignored --nocapture
 ```
 
-At the five-court baseline the old eager set used 195,995,384 packed vertex/index bytes (the first two courts share one skyline). The largest single course, Ravel, uses 43,616,664 bytes. Separately the two teams' 200 Freight meshes add 40,284,288 bytes only in Freight Relay. The survey checks that handles survive repeated frames, that unused mesh and sky assets retire after a switch, and that other modes release **all** Freight meshes. These counts exclude textures, avatars, staging, allocator overhead and GPU copies. They are not process memory, startup time or frame-rate measurements.
+At the five-court baseline the old eager set used 195,995,384 packed vertex/index bytes (the first two courts share one skyline). The largest single course, Ravel, uses 43,616,664 bytes. After the road-frame pass the two teams’ 224 Freight meshes add 42,734,592 bytes only in Freight Relay. The survey checks that handles survive repeated frames, that unused mesh and sky assets retire after a switch, and that other modes release **all** Freight meshes. These counts exclude textures, avatars, staging, allocator overhead and GPU copies. They are not process memory, startup time or frame-rate measurements.
+
+Each road frame has three levels of detail. The moving set enters at 21 m and leaves at 24 m, with preference for already animated vehicles. The intermediate set has static hubs. Beyond 28 m a complete road frame costs 124 triangles. The moving set, including every wheel, costs 20,552 triangles for Needle, 21,332 for Bell Cart, 27,464 for Turnpike and 36,484 for Bedrock. These are mesh counts, not measured draw-call costs. Rotation, steering and body lean are local visual effects. They do not change the server’s contact proxy or network payload.
 
 The additional surveys measure 51,043,992 packed vertex/index bytes on Lantern Cut and 37,749,144 on Bell Throat. Only the selected course is mounted. The five-course baseline above stays fixed for comparison.
