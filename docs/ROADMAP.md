@@ -4,7 +4,7 @@ The first courts share one simulation for bot matches, a player-hosted room and 
 
 ## Current slice
 
-- Standard and Fusebox are selectable layouts. Floodwall and the Ravel stadium are local venue art.
+- Three layouts: Standard, the Fusebox duel bridge and the banked Ravel stadium. The host chooses. A stadium venue override is still available on other layouts.
 - Five competitive playlists and one solo movement lab. Freight Relay adds ten frames, one passenger on crew frames, modular damage and service on an enlarged court.
 - Twelve independent cosmetic slots with thirty-six original parts, in-game maker histories, local save and visual replication.
 - Single-player bot fill and configurable rooms from one to 64 per side; 128-client loopback measured, WAN play unverified.

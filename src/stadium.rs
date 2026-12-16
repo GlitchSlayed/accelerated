@@ -647,3 +647,192 @@ pub fn board(side: usize, n: u8) -> Model {
     }
     m
 }
+
+/// On the bank course, fixtures leave with the surface they are bolted to.
+/// Construct each ramp skin on the *unscaled* gameplay plane and transform
+/// the whole tile once, exactly like the collision representation.
+pub fn ravel(t: Tile) -> Model {
+    if t.grade != Vec3::ZERO {
+        return incline(t);
+    }
+    if t.at.y == 2.8 && matches!(t.kind, Kind::Canopy | Kind::Pillar) {
+        return balcony(t);
+    }
+    let mut m = court(t);
+    if t.kind == Kind::Deck && t.at.x.abs() <= 9. && t.at.z.abs() <= 9. {
+        // Paint a short diamond, clipped per modular panel.
+        let x = t.at.x.signum();
+        let z = t.at.z.signum();
+        for (r, w, c) in [(8.92, 0.095, CHALK), (9.31, 0.188, 0x88ae9d)] {
+            let a = (t.at.x.abs() - t.half.x).max(r - t.at.z.abs() - t.half.z);
+            let b = (t.at.x.abs() + t.half.x).min(r - t.at.z.abs() + t.half.z);
+            if a < b {
+                let at = |u| v(x * u - t.at.x, t.half.y + 0.018, z * (r - u) - t.at.z);
+                m.beam(at(a), at(b), w, 0.012, c, 1.05);
+            }
+        }
+    }
+    m
+}
+
+fn incline(t: Tile) -> Model {
+    let mut m = Model::default();
+    let up = t.grade.normalize();
+    let side = up.cross(Vec3::Y);
+    let run = t.half.dot(up.abs());
+    let w = t.half.dot(side.abs());
+    let h = t.half.y;
+    let accent = if t.at.z > 0. { 0x169da5 } else { 0xcc5436 };
+    let at = |u: f32, d: f32, y: f32| up * u + side * d + Vec3::Y * (y + u * h / run);
+    let inside = Vec3::NEG_Y * h * 0.48;
+    let [a, b, c, d] = [
+        at(-run, -w, 0.),
+        at(-run, w, 0.),
+        at(run, w, 0.),
+        at(run, -w, 0.),
+    ];
+    let low = Vec3::NEG_Y * h * 2.;
+    m.skin(&[a, b, c, d], inside, 0x26393e, 1.05);
+    m.skin(&[a, b, c + low, d + low], inside, LINER, 0.7);
+    m.skin(&[c, d, d + low, c + low], inside, 0x39444c, 0.7);
+    m.skin(&[a, d, d + low], inside, CHROME, 0.9);
+    m.skin(&[b, c, c + low], inside, CHROME, 0.9);
+    // Rubberized tracks, exposed aluminium nosings and inlaid direction teeth.
+    for sign in [-1., 1.] {
+        for (inset, width, color, gain) in [
+            (0.08, 0.13, LINER, 1.),
+            (0.26, 0.1, CHALK, 1.28),
+            (0.63, 0.47, accent, 1.24),
+            (1.03, 0.075, CHALK, 1.1),
+        ] {
+            let p = sign * (w - inset);
+            m.beam(
+                at(-run, p, 0.014),
+                at(run, p, 0.014),
+                width,
+                0.019,
+                color,
+                gain,
+            );
+        }
+        for k in 1..=10 {
+            let u = -run + run * 2. * k as f32 / 11.;
+            let outer = at(u, sign * (w + 0.025), -0.097);
+            let base = outer - Vec3::Y * (outer.y + h).max(0.);
+            m.beam(outer, base, 0.075, 0.091, LINER, 0.97);
+            m.beam(
+                at(u, sign * (w - 0.44), 0.032),
+                at(u + 0.177, sign * (w - 0.81), 0.032),
+                0.071,
+                0.013,
+                CHALK,
+                1.35,
+            );
+        }
+        m.beam(
+            at(-run, sign * w, -0.025),
+            at(run, sign * w, -0.025),
+            0.112,
+            0.122,
+            LINER,
+            1.,
+        );
+        m.beam(
+            at(-run * 0.92, sign * (w + 0.06), -0.066),
+            at(run * 0.98, sign * (w + 0.06), -0.066),
+            0.017,
+            0.036,
+            accent,
+            2.31,
+        );
+    }
+    for k in 1..28 {
+        let u = -run + run * 2. * k as f32 / 28.;
+        m.beam(
+            at(u, -w + 1.17, 0.009),
+            at(u, w - 1.17, 0.009),
+            0.052,
+            0.013,
+            0x526162,
+            1.06,
+        );
+    }
+    for k in [-0.37, -0.03, 0.31] {
+        for sign in [-1., 1.] {
+            m.beam(
+                at(run * k, sign * 0.83, 0.035),
+                at(run * k + 0.53, 0., 0.035),
+                0.179,
+                0.011,
+                CHALK,
+                1.33,
+            );
+        }
+    }
+    m
+}
+
+fn balcony(t: Tile) -> Model {
+    let mut m = Model::default();
+    let along = if t.kind == Kind::Pillar {
+        Vec3::Z
+    } else {
+        Vec3::X
+    };
+    let side = along.cross(Vec3::Y);
+    let w = t.half.dot(side.abs());
+    let run = t.half.dot(along.abs());
+    let h = t.half.y;
+    let color = if t.at.z == 0. {
+        0x9ea8a0
+    } else if t.at.z > 0. {
+        0x167785
+    } else {
+        0xa84932
+    };
+    let at = |u: f32, d: f32, y: f32| along * u + side * d + Vec3::Y * y;
+    m.hull(
+        Vec3::ZERO,
+        t.half * 2. - v(0.02, 0.01, 0.02),
+        0.043,
+        1.,
+        Vec3::ZERO,
+        0x273a3e,
+    );
+    for sign in [-1., 1.] {
+        for (d, y, width, depth, c, g) in [
+            (0.2, h, 0.123, 0.009, CHALK, 1.28),
+            (0.51, h, 0.32, 0.011, color, 1.22),
+            (0., 0.0, 0.047, 0.28, CHROME, 1.),
+            (-0.028, 0.087, 0.016, 0.054, CHALK, 2.),
+            (0.14, -h, 0.087, 0.047, color, 2.),
+        ] {
+            let d = sign * (w - d);
+            m.beam(at(-run, d, y), at(run, d, y), width, depth, c, g);
+        }
+    }
+    let n = (run * 1.7).round() as i32;
+    for k in -n..=n {
+        let u = run * k as f32 / (n + 1) as f32;
+        m.beam(
+            at(u, -w + 0.71, h + 0.002),
+            at(u, w - 0.71, h + 0.002),
+            0.028,
+            0.013,
+            0x485758,
+            1.,
+        );
+        m.beam(at(u, -w, -h), at(u, w, -h), 0.102, 0.081, LINER, 1.);
+        if k % 2 == 0 {
+            m.beam(
+                at(u - 0.16, 0., h + 0.01),
+                at(u + 0.16, 0., h + 0.01),
+                0.09,
+                0.012,
+                CHALK,
+                1.18,
+            );
+        }
+    }
+    m
+}

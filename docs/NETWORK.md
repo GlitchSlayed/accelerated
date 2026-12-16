@@ -75,6 +75,9 @@ cargo test --profile preview --locked --no-default-features --test convoy measur
 
 ## ORB7: host-selected courses
 
-A single extra byte identifies the physical court before any runner, tether or tile is decoded. Fusebox is accepted only for one or two per side in Orbitbreak and Closed Circuit. A host cannot select it in Freight Relay, and a client cannot override the host's court with a local art setting. Both layouts keep the 136-slot fracture table. Selecting a venue only changes artwork. The maximum all-tether stress sample is now 1,107 bytes in Orbitbreak and 1,139 bytes in Freight Relay. Earlier ORB6 measurements above describe the earlier build.
+A single extra byte identifies the physical court before any runner, tether or tile is decoded. Fusebox is accepted only for one or two per side in Orbitbreak and Closed Circuit. A host cannot select it in Freight Relay, and a client cannot override the host's court with a local art setting. Ravel uses course ID 2 for four to eight per side in Orbitbreak and Slipstream. Older ORB7 clients do not know this ID. Use the same game build throughout the room. All three layouts keep the 136-slot fracture table. Selecting a local venue only changes artwork. The Ravel course itself always uses the stadium. The maximum all-tether stress sample is now 1,107 bytes in Orbitbreak and 1,139 bytes in Freight Relay. Earlier ORB6 measurements above describe the earlier build.
 
-On Fusebox only, the first seat to resolve simultaneous actions rotates after each score regardless of which team scored. Both teams get a mirrored bot launch cadence. Stale packets cannot start a new round or select a different court.
+On Fusebox and Ravel, the first seat to resolve simultaneous actions rotates after each score regardless of which team scored. Both teams get a mirrored bot launch cadence. Stale packets cannot start a new round or select a different court.
+
+
+The eight Ravel ramps use locally reconstructed planes. The course and tile IDs determine their orientation and slope; no surface arrays are sent over the network. The simulation uses those planes for a runner’s footprint, slide jumps, grapple intersections and the rebound of a dropped core. A loopback test joins two clients, knocks out a ramp on the host and compares each client’s course, grade and missing tile.

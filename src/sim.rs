@@ -652,6 +652,21 @@ impl Match {
                 destination = shuttling;
             }
         }
+        if self.teams.ravel() {
+            // Exit each tunnel on its own ramp. The two inside runners cut
+            // toward the open diamond while the wings keep the high lane.
+            let k = self.teams.scale();
+            let end = r.p.z.signum();
+            let x = r.p.x.signum();
+            let z = r.p.z.abs() / k;
+            if z > 18.5 && r.p.x.abs() > 8. * k && destination.z * end < 12. * k {
+                let lane = if rank < 2 { 10.1 } else { 13.8 };
+                destination = Vec3::new(x * lane * k, 3., end * 15.85 * k);
+            } else if has && r.p.x.abs() < 7.1 * k && z < 12. && r.p.y < 2.1 {
+                // Underpass: don't weave straight into the flank ramp.
+                destination.x = 0.;
+            }
+        }
         // Reserve a doorway until the entire body clears the shutter. A
         // direct ray through the gate is deliberately blocked on Fusebox.
         if self.teams.fusebox() {
@@ -729,7 +744,11 @@ impl Match {
             || (!r.grounded && r.can_air_jump && r.v.y < -1. && (obstacle || r.p.y < -0.25));
         // Mirror the launch cadence across the two lift shutters. The second
         // seat takes the other door instead of following the first runner.
-        let phase_slot = if self.teams.fusebox() { rank } else { i };
+        let phase_slot = if self.teams.fusebox() || self.teams.ravel() {
+            rank
+        } else {
+            i
+        };
         let dash = r.dash_cd == 0.
             && to.length() > 7.
             && (has || (self.tick + 47 * phase_slot as u64) % 257 == 31);
@@ -876,7 +895,7 @@ impl Match {
         // With mirrored routes, simultaneous contact on the first circuit
         // often lands on exactly the same tick. Alternate first-seat priority
         // after every point, independently of which side scored.
-        let first = if self.teams.fusebox() {
+        let first = if self.teams.fusebox() || self.teams.ravel() {
             (self.score[0] + self.score[1]) as usize % count
         } else {
             0

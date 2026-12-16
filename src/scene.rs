@@ -5,6 +5,7 @@ use crate::{
 };
 use accelerated::{
     arena::SHARD_LIMIT,
+    format::Course,
     sim::{ATHLETES, Match, Mode, Rig, flat, team},
 };
 use bevy::{
@@ -31,12 +32,12 @@ pub struct Studio;
 pub struct PilotCamera;
 #[derive(Component, Clone, Copy)]
 pub enum Part {
-    Tile(usize, bool),
-    Sky,
+    Tile(usize, Course),
+    Sky(bool),
     Lamps,
     Echo(usize, usize),
     Board(usize, u8),
-    Dome,
+    Dome(bool),
     Bay,
     Goal(usize),
     Ribbon(usize, usize),
@@ -165,29 +166,31 @@ pub fn setup(
         },
         Transform::default(),
     ));
-    commands.spawn((
-        Part::Dome,
-        Mesh3d(meshes.add(crate::viaduct::atmosphere())),
-        MeshMaterial3d(skies.add(crate::horizon::Horizon {
-            mood: if s.stadium { Vec4::X } else { Vec4::ZERO },
-        })),
-        NotShadowCaster,
-    ));
-    commands.spawn((
-        Part::Sky,
-        Mesh3d(
-            meshes.add(
-                if s.stadium {
-                    crate::stadium::bowl()
-                } else {
-                    art::sky()
-                }
-                .formwork(),
+    for stadium in [false, true] {
+        commands.spawn((
+            Part::Dome(stadium),
+            Mesh3d(meshes.add(crate::viaduct::atmosphere())),
+            MeshMaterial3d(skies.add(crate::horizon::Horizon {
+                mood: if stadium { Vec4::X } else { Vec4::ZERO },
+            })),
+            NotShadowCaster,
+        ));
+        commands.spawn((
+            Part::Sky(stadium),
+            Mesh3d(
+                meshes.add(
+                    if stadium {
+                        crate::stadium::bowl()
+                    } else {
+                        art::sky()
+                    }
+                    .formwork(),
+                ),
             ),
-        ),
-        MeshMaterial3d(cast.clone()),
-        NotShadowCaster,
-    ));
+            MeshMaterial3d(cast.clone()),
+            NotShadowCaster,
+        ));
+    }
     for side in 0..2 {
         commands.spawn((
             Part::Goal(side),
@@ -227,7 +230,7 @@ pub fn setup(
     spawn(Part::Bay, meshes.add(crate::foundry::bay().finish()), true);
     for (i, tile) in accelerated::arena::Arena::new().tiles.iter().enumerate() {
         spawn(
-            Part::Tile(i, false),
+            Part::Tile(i, Course::Standard),
             meshes.add(
                 if s.stadium {
                     crate::stadium::court(*tile)
@@ -245,12 +248,19 @@ pub fn setup(
         .enumerate()
     {
         spawn(
-            Part::Tile(i, true),
+            Part::Tile(i, Course::Fusebox),
             meshes.add(crate::fusebox::tile(*tile).cast_at(tile.at)),
             true,
         );
     }
-    if s.stadium {
+    for (i, tile) in accelerated::arena::Arena::ravel().tiles.iter().enumerate() {
+        spawn(
+            Part::Tile(i, Course::Ravel),
+            meshes.add(crate::stadium::ravel(*tile).cast_at(tile.at)),
+            true,
+        );
+    }
+    {
         spawn(
             Part::Lamps,
             meshes.add(crate::stadium::lamps().finish()),
@@ -428,6 +438,11 @@ fn viewpoint(s: &mut Session, g: &Match, dt: f32) -> Transform {
         return Transform::from_translation(v(12.77, 18.4, 21.84) * g.field().scale())
             .looking_at(v(-1.64, 0.65, -2.12), Vec3::Y);
     }
+    if s.view == View::Arena && g.teams.ravel() {
+        s.fov = 1.141;
+        return Transform::from_translation(v(12., 23.15, 29.) * g.field().scale())
+            .looking_at(v(-2., 2.2, -2.42), Vec3::Y);
+    }
     if s.view == View::Arena && s.stadium {
         s.fov = 1.108;
         return Transform::from_translation(v(14., 22.5, 29.) * g.field().scale().max(1.))
@@ -493,6 +508,31 @@ type Visual<'w> = (
     &'w mut Mesh3d,
 );
 type OrbitCamera<'w> = (&'w mut Transform, &'w mut Projection);
+/// A joining client, local preview, and host all see the same bank stadium.
+/// Keep an explicit stadium venue override for standard and duel layouts.
+pub fn venue(
+    s: Res<Session>,
+    g: Res<Match>,
+    mut ambient: ResMut<AmbientLight>,
+    mut lamps: Query<&mut DirectionalLight>,
+    mut last: Local<Option<bool>>,
+) {
+    let stadium = s.stadium || g.teams.ravel();
+    if *last == Some(stadium) {
+        return;
+    }
+    *last = Some(stadium);
+    ambient.brightness = if stadium { 205. } else { 146. };
+    for mut light in &mut lamps {
+        light.illuminance = match (stadium, light.shadows_enabled) {
+            (true, true) => 5290.,
+            (true, false) => 5680.,
+            (false, true) => 10500.,
+            (false, false) => 2550.,
+        }
+    }
+}
+
 pub fn sync(
     mut s: ResMut<Session>,
     g: Res<Match>,
@@ -511,6 +551,7 @@ pub fn sync(
         time.delta_secs().min(0.08)
     };
     let studio = s.lobby() || s.view.studio();
+    let stadium = s.stadium || g.teams.ravel();
     for mut vis in &mut lights {
         let next = if studio {
             Visibility::Visible
@@ -556,34 +597,34 @@ pub fn sync(
                         && b.t < 0.161
                 })
                 .and_then(|b| {
-                    let (_, floor) = g.arena.ray(b.p + Vec3::Y * 0.25, Vec3::NEG_Y, 2.7)?;
+                    let (owner, floor) = g.arena.ray(b.p + Vec3::Y * 0.25, Vec3::NEG_Y, 2.7)?;
+                    let normal = (Vec3::Y - g.arena.tiles[owner].grade).normalize();
                     let u = ((b.t + s.subtick()) / 0.161).clamp(0., 1.);
                     let radius = 1.315 + 1.47 * (1. - (1. - u) * (1. - u));
                     Some(
-                        Transform::from_translation(floor + Vec3::Y * 0.083).with_scale(v(
-                            radius,
-                            (1. - u) * 1.23,
-                            radius,
-                        )),
+                        Transform::from_translation(floor + normal * 0.083)
+                            .with_rotation(Quat::from_rotation_arc(Vec3::Y, normal))
+                            .with_scale(v(radius, (1. - u) * 1.23, radius)),
                     )
                 }),
-            Part::Dome => (!studio).then(|| {
+            Part::Dome(which) => (!studio && which == stadium).then(|| {
                 Transform::from_translation(s.camera.translation)
                     .with_scale(Vec3::splat(g.field().scale().max(1.)))
             }),
             Part::Bay => studio.then(Transform::default),
-            Part::Tile(..) | Part::Goal(_) | Part::Sky | Part::Relay(_) if studio => None,
+            Part::Tile(..) | Part::Goal(_) | Part::Sky(_) | Part::Relay(_) if studio => None,
             Part::Rig(_, _) if s.view.studio() => None,
             Part::Goal(side) => Some(
                 Transform::from_translation(flat(g.gate(1 - side))).with_scale(g.field().stretch()),
             ),
-            Part::Lamps if studio => None,
-            Part::Board(i, n) => (!studio && g.score[i] == n)
+            Part::Lamps if studio || !stadium => None,
+            Part::Sky(which) if which != stadium => None,
+            Part::Board(i, n) => (stadium && !studio && g.score[i] == n)
                 .then(|| Transform::from_scale(Vec3::splat(g.field().scale().max(1.)))),
-            Part::Lamps | Part::Sky => Some(Transform::from_scale(Vec3::splat(
+            Part::Lamps | Part::Sky(_) => Some(Transform::from_scale(Vec3::splat(
                 g.field().scale().max(1.),
             ))),
-            Part::Tile(_, fuse) if fuse != g.teams.fusebox() => None,
+            Part::Tile(_, course) if course != g.teams.course() => None,
             Part::Tile(i, _) => {
                 let tile = g.arena.tiles[i];
                 tile.active().then(|| {

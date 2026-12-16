@@ -726,7 +726,9 @@ pub fn sync(
 Port 38130 is optional."
                     .into()
             } else if waiting {
-                if g.teams.fusebox() {
+                if g.teams.ravel() {
+                    "Ravel  /  high banks and low cut.\nEmpty seats fill with bots at launch.".into()
+                } else if g.teams.fusebox() {
                     "Fusebox  /  upper grate and lower loops.\nEmpty seats fill with bots at launch.".into()
                 } else {
                     "Empty seats fill with bots at launch.\nFriends can join a match in progress.".into()
@@ -759,11 +761,12 @@ Settings apply for this session."
             Join => Some(
                 if waiting {
                     "Online  /  Rooms are invite-only"
-                } else if s.front.teams.size() <= 2
-                    && accelerated::format::Course::Fusebox.allows(s.selected)
+                } else if s.front.teams.alternate(s.selected).is_some()
                     && matches!(s.front.panel, crate::front::Panel::Home | crate::front::Panel::Host | crate::front::Panel::Playlists)
                 {
-                    if s.front.teams.fusebox() {
+                    if s.front.teams.ravel() {
+                        "M / RB   RAVEL        LEFT/RIGHT  SIZE"
+                    } else if s.front.teams.fusebox() {
                         "M / RB   FUSEBOX      LEFT/RIGHT  SIZE"
                     } else {
                         "M / RB   STANDARD     LEFT/RIGHT  SIZE"

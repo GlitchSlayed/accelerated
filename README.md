@@ -43,9 +43,13 @@ Select **Quick play** to begin. Tide attacks the orange gate, Ember attacks the 
 
 ## Pick a court
 
-![Ravel, with a live scoreboard, concrete terraces and blue-hour floodlights](docs/media/ravel.png)
+![Ravel’s banked route and the lower crossing, captured from the upper gallery](docs/media/ravel.png)
 
-**Floodwall** is the industrial court under the rings. **Ravel** surrounds the same playable floor with a stadium, painted lanes and a scoreboard that follows the match. Add `--venue stadium` on your machine to use it, or leave the flag off for Floodwall. The venue changes the art, not the host's layout or rules.
+**Floodwall** is the industrial court under the rings. Its Standard layout is available at every team size. To put a stadium around an existing layout without changing its rules, use `--venue stadium` on your machine.
+
+**Ravel** gives the stadium a different playable floor. Choose 4v4 or 8v8 in Orbitbreak or Slipstream, then press **M** or the controller’s right bumper. Hosts can choose any size from four to eight per team. For example, start a room with `--host --court ravel --mode slip --team-size 6`. The default is 4v4. Joining players get the host's course and stadium automatically.
+
+Four ramps climb from the tunnels. Four more connect the high circuit to the lower diamond. The core bounces downhill. Watch the white chevrons: you can jump the gap if a transfer breaks, or stay below the scoreboards and cut beneath the loop.
 
 ![Fusebox: yellow return lanes cross below the four-plate transfer bridge](docs/media/fusebox.png)
 
@@ -57,7 +61,7 @@ Follow the yellow track under the transfer bridge, or use the raised side steps 
 
 Use **Left / Right** on Dispatch, Playlists or Create Room to cycle 1, 2, 3, 4, 8, 16, 32 or 64 per side. For an exact count, pass `--team-size 11` (or any value from 1 to 64). Free Run stays solo. **Page Up / Down** turns roster and scoreboard pages. The host chooses the size; everyone joining receives it automatically.
 
-The court scales from a short duel to a 115.2 × 192 metre crossing. The same 136 structural pieces stretch with the court, so these are scale variants, not six distinct level designs. Large-match pacing and bot distribution still need playtesting.
+The Standard court scales from a short duel to a 115.2 × 192 metre crossing. The same 136 structural pieces stretch with the court, so these are scale variants, not six distinct level designs. Large-match pacing and bot distribution still need playtesting.
 
 ![Terminus, a 64v64 bot simulation captured at tick 62](docs/media/terminus.png)
 
@@ -141,7 +145,7 @@ Run `cargo run --profile preview --locked -- --host --mode circuit` or pick **Cl
 | 5 | Aureole | A delayed, bright single tag that can strip the carrier. |
 | 6 | Nocturne | A rose-lit energy katana. The windup ring warns opponents before the arc. |
 
-**Q** or controller West cycles the available rigs. Blue-green and orange traces show the crossing lines. A low shield prompts a warning; the shield recharges after a quiet interval. Device heat vents automatically. The server owns both vitality layers, tags, cover and possession. Use the same build on every peer: the ORB7 room format does not accept older packets.
+**Q** or controller West cycles the available rigs. Blue-green and orange traces show the crossing lines. A low shield prompts a warning; the shield recharges after a quiet interval. Device heat vents automatically. The server owns both vitality layers, tags, cover and possession. Use the same build on every peer: a client built before Ravel cannot load the banked layout, even if it understands ORB7.
 
 ![Glint crossing light trails in first person in Closed Circuit](docs/media/circuit.png)
 
@@ -168,7 +172,7 @@ cargo run --locked -- --capture visor.png --view critical
 cargo run --locked -- --capture bellweather.png --view pulse
 cargo run --locked -- --capture swing.png --view swing
 cargo run --locked -- --capture slam-frames --view cadence
-cargo run --locked -- --venue stadium --capture ravel.png --view arena --tick 103
+cargo run --locked -- --court ravel --team-size 8 --capture ravel.png --view arena --tick 158
 cargo run --locked -- --capture sky.png --view sky
 cargo run --locked -- --court fusebox --mode circuit --capture fusebox.png --view arena --tick 122
 cargo run --locked -- --mode convoy --frame 7 --capture lark.png --tick 115

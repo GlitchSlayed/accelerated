@@ -1,6 +1,6 @@
 # Seven courts
 
-Two collision layouts run in the current build: **Standard** and **Fusebox**. Floodwall and Ravel are available as local venue art; selecting a venue does not change the host’s layout. The Ravel bank and four remaining layouts are proposals. Counts and tests for those proposals are targets, not measurements.
+Three collision layouts run in the current build: **Standard**, **Ravel** and **Fusebox**. The host chooses the layout. A local stadium venue on Standard does not add the bank. The four remaining layouts are proposals. Counts and tests for those proposals are targets, not measurements.
 
 Read the plans from the blue gate toward the orange gate. The gold diamond is the core; the pink crosses show example break points. Solid mint and dashed orange paths trace two skill lines, not exact collision or guaranteed grapple distances. Only Slipstream and Free Run allow slide-hop chains.
 
@@ -32,7 +32,7 @@ Deckhands staged the first league matches between flood drills. The salt line on
 
 ## 02 · Ravel
 
-**Playable venue  ·  new routes proposed · 4v4 – 8v8 · Orbitbreak  /  Slipstream**
+**Playable court  ·  4v4 – 8v8 · Orbitbreak  /  Slipstream**
 
 The crowd can see your entire lap. Use that.
 
@@ -40,19 +40,19 @@ After the last elevated train left Switchyard, its empty platforms became a stee
 
 ![Ravel: original route diagram](maps/ravel.svg)
 
-**Shape of play.** Proposed: a high oval around an open chalk diamond. Two diagonal ramps cut from the bank to a recessed infield. The outside is fast and exposed; the inside is short but must turn.
+**Shape of play.** The [current bank](media/ravel.png) is a ten-panel elevated loop with a straight underpass at each end. Four ramps climb from the post tunnels and another four meet the chalk diamond. The outside is fast and exposed. The inside has cover but forces an early turn.
 
-**A  /  Victory Lap.** Ride the outer bank, wall-jump off the curved return and air-dash to the far chalk corner. Let the carrier draw attention below before asking for the pass.
+**A  /  Victory Lap.** Ride the outer bank, wall-jump off the side rail and air-dash to the far chalk corner. Let the carrier draw attention below before asking for the pass.
 
 **B  /  False Start.** In Slipstream, slide-hop down the first ramp. At the crossing, cut across the diamond instead of taking the next bank. Meet a low return pass at the near post.
 
-**Defensive read.** White teeth mark both bank exits. Defenders can step inside either exit, but holding one too early opens the reverse diagonal.
+**Defensive read.** White teeth mark the exits from the bank. Defenders can step inside either exit, but holding one too early opens the reverse diagonal.
 
-**Break points.** Break a ramp lip to turn the bank transfer into an exposed jump. Keep the flat infield and at least one ramp on each end permanent. The gallery stays outside play.
+**Break points.** Break a ramp to turn the bank transfer into an exposed jump. The direct route does not need any of the eight ramps. The deck itself can still fracture and reprint. Spectator seating sits outside play.
 
-**Reset.** Offset team tunnels feed the two posts, never the midpoint. After a score, restore both ramps and drop the core on the center mark; deny direct sight between tunnel mouths.
+**Reset.** Offset team tunnels feed the two posts, never the midpoint. The launch ramps block sight between opposite pads. Each score restores the course and drops the core on the center mark.
 
-**Playtest target.** Race each full bank against the direct cut. Target a clean lap within 10% of the inside route, with a visible interception window at both exit teeth.
+**Checks.** [Route tests](../tests/ravel.rs) cover tunnel sightlines, climbing and descending every ramp, uphill slide-hops, grapple rays, core rebounds, the lower crossing with all eight ramps gone, score resets and two-client replication. The balance target still needs human timing runs: can a clean high route challenge the inside cut while leaving a visible interception window?
 
 **Light and material.** Blue-hour sky, crisp white field paint, dark green deck, cool floodlights and short coral score strips.
 

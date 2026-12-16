@@ -494,6 +494,7 @@ pub(super) fn pack_snapshot(g: &Match, h: Header, key: &RoomKey) -> Vec<u8> {
     w.u8(match g.teams.course() {
         crate::format::Course::Standard => 0,
         crate::format::Course::Fusebox => 1,
+        crate::format::Course::Ravel => 2,
     });
     w.u8(match g.mode {
         Mode::Break => 0,
@@ -564,6 +565,7 @@ pub(super) fn unpack_snapshot(bytes: &[u8], key: &RoomKey) -> Option<Snapshot> {
     let teams = crate::format::Teams::new(r.u8()? as usize)?.on(match r.u8()? {
         0 => crate::format::Course::Standard,
         1 => crate::format::Course::Fusebox,
+        2 => crate::format::Course::Ravel,
         _ => return None,
     })?;
     if slot >= teams.slots()

@@ -20,6 +20,8 @@ pub struct Tile {
     pub at: Vec3,
     pub half: Vec3,
     pub kind: Kind,
+    /// Rise per horizontal world unit. Nonzero cuts the box by a top plane.
+    pub grade: Vec3,
     pub hp: f32,
     pub timer: f32,
 }
@@ -37,13 +39,25 @@ impl Tile {
         }
     }
     pub fn near(self, p: Vec3) -> Vec3 {
-        p.clamp(self.at - self.half, self.at + self.half)
+        let mut q = p.clamp(self.at - self.half, self.at + self.half);
+        q.y = q.y.min(self.support(q, Vec3::ZERO));
+        q
+    }
+    /// The high edge of a runner's footprint supports both uphill and downhill.
+    pub fn support(self, p: Vec3, h: Vec3) -> f32 {
+        if self.grade == Vec3::ZERO {
+            return self.at.y + self.half.y;
+        }
+        self.at.y
+            + (self.grade.dot(p - self.at) + self.grade.abs().dot(h))
+                .clamp(-self.half.y, self.half.y)
     }
     pub fn overlaps(self, p: Vec3, h: Vec3) -> bool {
         ((self.at - p)
             .abs()
             .cmplt(self.half + h - Vec3::splat(0.0001)))
         .all()
+            && (self.grade == Vec3::ZERO || p.y - h.y < self.support(p, h) - 0.0001)
     }
     fn ray(self, o: Vec3, d: Vec3) -> Option<f32> {
         let mut min = 0f32;
@@ -64,6 +78,24 @@ impl Tile {
                 return None;
             }
         }
+        if self.grade != Vec3::ZERO {
+            // Clip the ray interval against the same plane as the runner.
+            let n = Vec3::Y - self.grade;
+            let height = n.dot(o - self.at);
+            let approach = n.dot(d);
+            if approach.abs() < 1e-6 {
+                if height > 0. {
+                    return None;
+                }
+            } else if approach < 0. {
+                min = min.max(-height / approach);
+            } else {
+                max = max.min(-height / approach);
+            }
+            if min > max {
+                return None;
+            }
+        }
         Some(min)
     }
 }
@@ -81,6 +113,7 @@ pub struct Debris {
 pub struct Arena {
     pub tiles: Vec<Tile>,
     pub shards: Vec<Debris>,
+    ramps: Vec<usize>,
     pub broken: u32,
 }
 #[derive(Default)]
@@ -95,7 +128,9 @@ impl Arena {
         Self::stretch(Self::new(), stretch)
     }
     pub fn field(teams: crate::format::Teams) -> Self {
-        if teams.fusebox() {
+        if teams.ravel() {
+            Self::stretch(Self::ravel(), teams.stretch())
+        } else if teams.fusebox() {
             Self::stretch(Self::fusebox(), teams.stretch())
         } else {
             Self::scaled(teams.stretch())
@@ -131,10 +166,45 @@ impl Arena {
         }
         a
     }
+    /// The Ravel gallery sits above the lower crossing. It can break in ten
+    /// pieces. Four graded infield transfers and four tunnel ramps lead up.
+    pub fn ravel() -> Self {
+        let mut a = Self::new();
+        for (i, t) in a.tiles.iter_mut().enumerate() {
+            let x = t.at.x.signum();
+            let z = t.at.z.signum();
+            let v = Vec3::new;
+            let (at, size) = match t.kind {
+                Kind::Pillar if t.at.z.abs() == 12. => {
+                    (v(x * 14.3, 2.8, z * 11.15), v(7.4, 0.4, 14.3))
+                }
+                Kind::Pillar if t.at.z == 0. => (v(x * 14.3, 2.8, 0.), v(7.4, 0.4, 8.)),
+                Kind::Canopy if t.at.z.abs() == 12. => {
+                    (v(x * 5.3, 2.8, z * 16.4), v(10.6, 0.4, 3.8))
+                }
+                Kind::Cover if t.at.z.abs() == 6. => {
+                    t.grade = Vec3::X * (x * 3. / 8.3);
+                    (v(x * 6.45, 1.5, z * 8.25), v(8.3, 3., 6.3))
+                }
+                Kind::Cover => {
+                    t.grade = Vec3::Z * (-z * 3. / 6.);
+                    (v(x * 12.8, 1.5, z * 21.3), v(10.4, 3., 6.))
+                }
+                _ => continue,
+            };
+            t.at = at;
+            t.half = size * 0.5;
+            if t.grade != Vec3::ZERO {
+                a.ramps.push(i);
+            }
+        }
+        a
+    }
     fn stretch(mut arena: Self, stretch: Vec3) -> Self {
         for tile in &mut arena.tiles {
             tile.at *= stretch;
             tile.half *= stretch;
+            tile.grade /= stretch;
         }
         arena
     }
@@ -146,6 +216,7 @@ impl Arena {
                 at,
                 half: size * 0.5,
                 hp: 0.,
+                grade: Vec3::ZERO,
                 timer: 0.,
             };
             tile.hp = tile.hp_max();
@@ -244,18 +315,74 @@ impl Arena {
             .ceil()
             .clamp(1., 6.) as usize;
         for _ in 0..steps {
-            for axis in [0, 2, 1] {
+            // On a graded floor a jump must clear its old support before
+            // moving across it. Resolving X first would put a rising foot
+            // inside a ramp and eject it toward the opposite edge.
+            let axes = if !self.ramps.is_empty() && v.y > 0. {
+                [1, 0, 2]
+            } else {
+                [0, 2, 1]
+            };
+            for axis in axes {
                 let delta = v[axis] * DT / (steps as f32);
                 if delta.abs() < 1e-8 {
                     continue;
                 }
                 pos[axis] += delta;
+                let mut downhill = None;
+                if axis != 1 && bounce == 0. {
+                    // Sample the leading edge before resolving the adjoining
+                    // lip. A trailing edge may leave a ramp this substep.
+                    for &id in &self.ramps {
+                        let t = self.tiles[id];
+                        if !t.active() || t.grade[axis] == 0. {
+                            continue;
+                        }
+                        let mut reach = t.half + h;
+                        reach[axis] += delta.abs();
+                        if (pos.x - t.at.x).abs() >= reach.x || (pos.z - t.at.z).abs() >= reach.z {
+                            continue;
+                        }
+                        let surface = t.support(*pos, h) + h.y;
+                        let rise = surface - pos.y;
+                        if rise.abs() > (delta * t.grade[axis]).abs() + 0.025 {
+                            continue;
+                        }
+                        if rise >= 0. && delta * t.grade[axis] > 0. {
+                            pos.y = surface;
+                        }
+                        if rise < 0. && v.y <= 0. && delta * t.grade[axis] < 0. {
+                            downhill = Some(surface);
+                        }
+                    }
+                }
                 for t in self.tiles.iter().filter(|t| t.active()) {
                     if !t.overlaps(*pos, h) {
                         continue;
                     }
+                    if bounce > 0. && t.grade != Vec3::ZERO {
+                        // A loose core caroms off the real plane. A throw
+                        // that enters the side wall still hits that wall.
+                        let face = t.support(*pos, h) + h.y;
+                        let coming_down = axis == 1 && delta < 0.;
+                        let over_tip = axis != 1
+                            && delta * t.grade[axis] > 0.
+                            && face - pos.y <= delta * t.grade[axis] + 0.002;
+                        if coming_down || over_tip {
+                            let normal = (Vec3::Y - t.grade).normalize();
+                            *v -= normal * ((1. + bounce) * v.dot(normal).min(0.));
+                            pos.y = face;
+                            hit.normal = normal;
+                            hit.ground = true;
+                            break;
+                        }
+                    }
                     let normal = -delta.signum();
-                    pos[axis] = t.at[axis] + normal * (t.half[axis] + h[axis]);
+                    pos[axis] = if axis == 1 && normal > 0. {
+                        t.support(*pos, h) + h.y
+                    } else {
+                        t.at[axis] + normal * (t.half[axis] + h[axis])
+                    };
                     hit.normal[axis] = normal;
                     if axis == 1 {
                         if normal > 0. {
@@ -265,7 +392,14 @@ impl Arena {
                         hit.wall[axis] = normal;
                     }
                     v[axis] *= -bounce;
+                    downhill = None;
                     break;
+                }
+                if let Some(y) = downhill {
+                    let next = Vec3::new(pos.x, y, pos.z);
+                    if !self.tiles.iter().any(|t| t.active() && t.overlaps(next, h)) {
+                        pos.y = y;
+                    }
                 }
             }
         }
@@ -324,7 +458,15 @@ impl Arena {
                 if !tile.active() || !tile.overlaps(s.pos, Vec3::splat(s.size * 0.25)) {
                     continue;
                 }
-                let overlap = tile.half + Vec3::splat(s.size * 0.25) - (s.pos - tile.at).abs();
+                let h = Vec3::splat(s.size * 0.25);
+                if tile.grade != Vec3::ZERO && s.pos.y > tile.support(s.pos, h) - h.y * 2. {
+                    let normal = (Vec3::Y - tile.grade).normalize();
+                    s.pos.y = tile.support(s.pos, h) + h.y;
+                    s.vel -= normal * 1.32 * s.vel.dot(normal).min(0.);
+                    s.vel *= 0.76;
+                    break;
+                }
+                let overlap = tile.half + h - (s.pos - tile.at).abs();
                 let axis = if overlap.y <= overlap.x && overlap.y <= overlap.z {
                     1
                 } else if overlap.x <= overlap.z {
@@ -350,7 +492,8 @@ pub fn debris(t: Tile, at: Vec3, i: usize, team: usize) -> impl Iterator<Item = 
     (0..9).map(move |n| {
         let theta = (n as f32 * 2.399_963 + 0.13 * i as f32) % (2. * std::f32::consts::PI);
         let dir = Vec3::new(theta.cos(), 0.32 + 0.08 * n as f32, theta.sin());
-        let point = t.at + t.half * dir * 0.72;
+        let mut point = t.at + t.half * dir * 0.72;
+        point.y = point.y.min(t.support(point, Vec3::ZERO));
         let v = dir * 3.8
             + flat(point - at).normalize_or_zero() * 3.0
             + Vec3::Y * (2. + 2. * theta.cos().abs());

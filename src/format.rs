@@ -9,11 +9,16 @@ pub const PRESETS: [usize; 8] = [1, 2, 3, 4, 8, 16, 32, 64];
 pub enum Course {
     Standard,
     Fusebox,
+    Ravel,
 }
 impl Course {
     pub fn allows(self, mode: crate::sim::Mode) -> bool {
         use crate::sim::Mode;
-        self == Self::Standard || matches!(mode, Mode::Break | Mode::Circuit)
+        match self {
+            Self::Standard => true,
+            Self::Fusebox => matches!(mode, Mode::Break | Mode::Circuit),
+            Self::Ravel => matches!(mode, Mode::Break | Mode::Slipstream),
+        }
     }
 }
 #[derive(Copy, Clone, Debug, Eq, PartialEq)]
@@ -30,7 +35,21 @@ impl Teams {
             .then_some(Self(n as u8, Course::Standard))
     }
     pub fn on(self, course: Course) -> Option<Self> {
-        (course == Course::Standard || self.size() <= 2).then_some(Self(self.0, course))
+        let eligible = match course {
+            Course::Standard => true,
+            Course::Fusebox => self.size() <= 2,
+            Course::Ravel => (4..=8).contains(&self.size()),
+        };
+        eligible.then_some(Self(self.0, course))
+    }
+    pub fn alternate(self, mode: crate::sim::Mode) -> Option<Self> {
+        [Course::Fusebox, Course::Ravel]
+            .into_iter()
+            .filter(|c| c.allows(mode))
+            .find_map(|c| self.on(c))
+    }
+    pub fn ravel(self) -> bool {
+        self.1 == Course::Ravel
     }
     pub fn course(self) -> Course {
         self.1
@@ -62,7 +81,7 @@ impl Teams {
                 .find(|n| *n < self.size())
                 .unwrap_or(MAX_TEAM)
         } as u8;
-        if self.size() > 2 {
+        if self.on(self.1).is_none() {
             self.1 = Course::Standard;
         }
     }
@@ -83,6 +102,8 @@ impl Teams {
     pub fn court(self) -> &'static str {
         if self.fusebox() {
             return "Fusebox";
+        } else if self.ravel() {
+            return "Ravel";
         }
         match self.0 {
             1 | 2 => "Spur",
@@ -100,7 +121,14 @@ impl Teams {
     }
     pub fn spawn(self, i: usize) -> Vec3 {
         let rank = i / 2;
-        let (x, z) = if self.size() <= 3 {
+        let (x, z) = if self.ravel() {
+            // Two offset tunnel mouths behind the launch ramps.
+            let x = if rank % 4 < 2 { 13.73 } else { 16.15 };
+            (
+                if rank.is_multiple_of(2) { x } else { -x },
+                if rank < 4 { 25.6 } else { 28.15 },
+            )
+        } else if self.size() <= 3 {
             ([0., -7., 7.][rank % 3], 21. + (rank % 3) as f32 * 1.5)
         } else {
             let columns = self.size().min(11);

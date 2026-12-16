@@ -308,7 +308,9 @@ pub fn run(options: Options) -> io::Result<()> {
                 "portrait" => View::Portrait,
                 "lineup" => View::Lineup,
                 "arena" => {
-                    if (s.stadium || game.teams.fusebox()) && options.capture.is_some() {
+                    if (s.stadium || game.teams.fusebox() || game.teams.ravel())
+                        && options.capture.is_some()
+                    {
                         s.hud = false;
                     }
                     View::Arena
@@ -407,6 +409,7 @@ pub fn run(options: Options) -> io::Result<()> {
                 advance.run_if(interactive),
                 strip_step,
                 scene::refresh_kit,
+                scene::venue,
                 scene::sync,
                 hud::sync,
                 sound::update,
@@ -576,13 +579,12 @@ fn advance(
             if (hit(KeyCode::KeyM) || tapped(G::RightTrigger))
                 && !s.hints
                 && matches!(s.front.panel, Panel::Home | Panel::Playlists | Panel::Host)
-                && Course::Fusebox.allows(s.selected)
-                && s.front.teams.size() <= 2
+                && let Some(alt) = s.front.teams.alternate(s.selected)
             {
-                s.front.teams = if s.front.teams.fusebox() {
+                s.front.teams = if s.front.teams.course() != Course::Standard {
                     s.front.teams.standard()
                 } else {
-                    s.front.teams.on(Course::Fusebox).unwrap()
+                    alt
                 };
             }
             if old != s.selected || before_teams != s.front.teams {

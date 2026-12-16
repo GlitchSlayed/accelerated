@@ -61,7 +61,7 @@ const HELP: &str = "Accelerated // Orbitbreak
 
 Options:
   --team-size N                          1 to 64 per side (default: 3)
-  --court standard|fusebox                Host layout: Fusebox is 1v1 or 2v2 in break or circuit
+  --court standard|fusebox|ravel          Fusebox: 1-2 break/circuit; Ravel: 4-8 break/slip
   --venue floodwall|stadium                Select local venue artwork
   --mode break|relay|slip|circuit|convoy|free          Free Run is solo only
   --bind IP:PORT                         Default 0.0.0.0:38130 for --host and --server
@@ -122,7 +122,8 @@ impl Options {
                     course = match arg()?.as_str() {
                         "standard" => Course::Standard,
                         "fusebox" => Course::Fusebox,
-                        _ => return Err("Choose standard or fusebox for --court.".into()),
+                        "ravel" => Course::Ravel,
+                        _ => return Err("Choose standard, fusebox or ravel for --court.".into()),
                     }
                 }
                 "--team-size" => {
@@ -227,20 +228,20 @@ impl Options {
         if opt.frame.is_some() && (opt.mode != Mode::Convoy || opt.capture.is_none()) {
             return Err("--frame applies only to --mode convoy --capture.".to_owned());
         }
-        if course == Course::Fusebox {
+        if course != Course::Standard {
             if opt.join.is_some() {
                 return Err("The host selects the court. Omit --court when joining.".into());
             }
             if !course.allows(opt.mode) {
-                return Err("Fusebox supports Orbitbreak or Closed Circuit.".into());
+                return Err(format!("{course:?} does not support {}.", opt.mode.title()));
             }
             if !explicit_size {
-                opt.teams = Teams::new(2).unwrap();
+                opt.teams = Teams::new(if course == Course::Ravel { 4 } else { 2 }).unwrap();
             }
             opt.teams = opt
                 .teams
                 .on(course)
-                .ok_or("Fusebox supports one or two per team.")?;
+                .ok_or("Fusebox supports one or two per team. Ravel supports four to eight.")?;
         }
         Ok(opt)
     }
