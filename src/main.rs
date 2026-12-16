@@ -42,7 +42,7 @@ Options:
   --mode break|relay|slip|free          Free Run is solo only
   --bind IP:PORT                         Default 0.0.0.0:38130 for --host and --server
   --seconds N                            Limit --bot or --simulate duration
-  --view play|arena|kit|menu             Set the capture view
+  --view play|arena|kit|menu|wardrobe             Set the capture view
   --tick N                               Advance a capture to simulation tick N";
 #[derive(Default)]
 struct Options {
@@ -116,7 +116,10 @@ impl Options {
                 "--capture" => opt.capture = Some(arg()?),
                 "--view" => {
                     opt.view = arg()?;
-                    if !matches!(opt.view.as_str(), "play" | "arena" | "kit" | "menu") {
+                    if !matches!(
+                        opt.view.as_str(),
+                        "play" | "arena" | "kit" | "menu" | "wardrobe"
+                    ) {
                         return Err("Unknown capture view".into());
                     }
                 }

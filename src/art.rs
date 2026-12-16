@@ -1,16 +1,17 @@
 //! Original model kit. No downloaded resources: all silhouettes are built here.
 use crate::geo::*;
 use accelerated::arena::{Kind, Tile};
+use accelerated::equipment::Suit;
 use accelerated::sim::Rig;
 use bevy::prelude::*;
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
 
 // Articulated "Kite" transit suit. Local origin = feet. The helmet looks down -Z.
-pub fn suit(side: usize, style: usize) -> Model {
+pub fn suit(side: usize, kit: Suit) -> Model {
     let mut m = Model::default();
-    let c = accent(side);
+    let c = signal(side, kit);
     let shell = shell(side);
-    let cap = [BONE, STEEL, shell][style];
+    let cap = trim(kit);
     m.hull(
         v(0., 1.18, 0.),
         v(0.42, 0.6, 0.28),
@@ -87,18 +88,42 @@ pub fn suit(side: usize, style: usize) -> Model {
         SLATE,
     );
     for s in [-1., 1.] {
-        m.glow(
-            v(s * 0.021, 1.698, -0.343),
-            v(s * 0.099, 1.739, -0.329),
-            0.036,
-            c,
-        );
-        m.glow(
-            v(s * 0.099, 1.739, -0.329),
-            v(s * 0.187, 1.763, -0.205),
-            0.028,
-            c,
-        );
+        match kit.get(1) {
+            0 => {
+                m.glow(
+                    v(s * 0.021, 1.698, -0.343),
+                    v(s * 0.099, 1.739, -0.329),
+                    0.028,
+                    c,
+                );
+                m.glow(
+                    v(s * 0.099, 1.739, -0.329),
+                    v(s * 0.187, 1.763, -0.205),
+                    0.018,
+                    c,
+                );
+            }
+            1 => {
+                m.glow(v(0., 1.717, -0.349), v(s * 0.137, 1.717, -0.331), 0.043, c);
+                m.glow(
+                    v(s * 0.137, 1.717, -0.331),
+                    v(s * 0.188, 1.741, -0.205),
+                    0.028,
+                    c,
+                );
+            }
+            _ => {
+                m.glow(
+                    v(s * 0.095, 1.69, -0.328),
+                    v(s * 0.125, 1.738, -0.304),
+                    0.026,
+                    c,
+                );
+                if s < 0. {
+                    m.glow(v(0., 1.71, -0.348), v(0., 1.78, -0.348), 0.026, c);
+                }
+            }
+        }
         m.beam(
             v(s * 0.05, 1.25, -0.218),
             v(s * 0.239, 1.427, -0.21),
@@ -169,10 +194,227 @@ pub fn suit(side: usize, style: usize) -> Model {
             );
         }
     }
+    // Independent over-shell components. Slot 9 selects trim while team colors stay legible.
+    for f in [-1., 1.] {
+        let at = |x: f32, y: f32, z: f32| v(x * f, y, z);
+        match kit.get(0) {
+            0 => {
+                m.beam(
+                    at(0.08, 1.81, -0.29),
+                    at(0.201, 1.77, -0.159),
+                    0.026,
+                    0.049,
+                    cap,
+                    1.,
+                );
+            }
+            1 => {
+                m.hull(
+                    at(0.187, 1.723, -0.066),
+                    v(0.097, 0.182, 0.327),
+                    0.48,
+                    0.79,
+                    v(0., 0., -0.064),
+                    SLATE,
+                );
+                m.ring(at(0.24, 1.721, -0.1), Vec3::X, 0.061, 0.017, c, 3.);
+                m.beam(
+                    at(0.157, 1.842, -0.22),
+                    at(0.038, 1.865, 0.029),
+                    0.097,
+                    0.085,
+                    cap,
+                    1.,
+                );
+            }
+            _ => {
+                m.hull(
+                    at(0.127, 1.865, -0.063),
+                    v(0.073, 0.226, 0.27),
+                    0.8,
+                    0.34,
+                    at(0.078, 0., 0.148),
+                    cap,
+                );
+                m.glow(at(0.14, 1.861, -0.173), at(0.179, 1.947, -0.071), 0.019, c);
+            }
+        }
+        // Earpieces, cheek seals and the vented lower mask stay on every helmet.
+        m.ring(at(0.181, 1.724, -0.058), Vec3::X, 0.094, 0.022, INK, 1.);
+        m.beam(
+            at(0.078, 1.56, -0.283),
+            at(0.161, 1.649, -0.214),
+            0.062,
+            0.064,
+            cap,
+            1.,
+        );
+        m.beam(
+            at(0.031, 1.551, -0.319),
+            at(0.056, 1.619, -0.339),
+            0.014,
+            0.015,
+            BLACK,
+            1.,
+        );
+        match kit.get(2) {
+            0 => m.beam(
+                at(0.208, 1.08, -0.145),
+                at(0.11, 1.245, -0.207),
+                0.059,
+                0.04,
+                cap,
+                1.,
+            ),
+            1 => {
+                for j in 0..3 {
+                    let y = 1.09 + 0.082 * j as f32;
+                    m.beam(
+                        at(0.055, y, -0.237),
+                        at(0.253, y + 0.065, -0.156),
+                        0.064,
+                        0.068,
+                        cap,
+                        1.,
+                    );
+                }
+            }
+            _ => m.hull(
+                at(0.232, 1.278, -0.14),
+                v(0.082, 0.355, 0.126),
+                0.6,
+                0.52,
+                at(0.045, 0., -0.146),
+                cap,
+            ),
+        }
+        match kit.get(3) {
+            0 => m.beam(
+                at(0.302, 1.5, -0.151),
+                at(0.483, 1.33, -0.141),
+                0.073,
+                0.041,
+                STEEL,
+                1.,
+            ),
+            1 => {
+                for j in 0..3 {
+                    let y = 1.326 + j as f32 * 0.084;
+                    m.hull(
+                        at(0.416, y, -0.044),
+                        v(0.24, 0.074, 0.369),
+                        0.53,
+                        0.89,
+                        at(-0.055, 0., 0.),
+                        if j == 1 { shell } else { cap },
+                    );
+                }
+            }
+            _ => {
+                if f < 0. {
+                    m.hull(
+                        at(0.464, 1.409, -0.055),
+                        v(0.252, 0.373, 0.405),
+                        0.49,
+                        0.87,
+                        at(-0.119, 0., 0.055),
+                        cap,
+                    );
+                    m.glow(at(0.489, 1.368, -0.261), at(0.403, 1.537, -0.247), 0.029, c);
+                }
+            }
+        }
+        let knuckle = at(0.35, 1.13, -0.29);
+        match kit.get(4) {
+            0 => m.glow(at(0.404, 1.227, -0.194), at(0.382, 1.227, -0.284), 0.019, c),
+            1 => m.ring(knuckle, Vec3::Z, 0.142, 0.033, cap, 1.),
+            _ => {
+                for i in 0..3 {
+                    m.hull(
+                        knuckle + at(0.092, 0.039, i as f32 * 0.076),
+                        v(0.124, 0.132, 0.056),
+                        0.71,
+                        0.79,
+                        at(0.049, 0., 0.),
+                        cap,
+                    );
+                }
+            }
+        }
+        for k in 0..3 {
+            let x = 0.281 + 0.052 * k as f32;
+            m.bar(at(x, 1.09, -0.465), at(x, 1.171, -0.489), 0.036, STEEL);
+        }
+        match kit.get(6) {
+            0 => m.glow(at(0.192, 1.36, 0.285), at(0.309, 1.51, 0.29), 0.021, c),
+            1 => m.hull(
+                at(0.383, 1.616, 0.343),
+                v(0.112, 0.69, 0.185),
+                0.4,
+                0.59,
+                at(0.235, 0., 0.206),
+                cap,
+            ),
+            _ => {
+                if f < 0. {
+                    m.ring(
+                        v(0., 1.497, 0.303),
+                        v(-0.11, 0.379, 1.),
+                        0.429,
+                        0.038,
+                        c,
+                        2.1,
+                    );
+                }
+            }
+        }
+        if f < 0. || kit.get(7) > 0 {
+            let length = [0.161, 0.346, 0.509][kit.get(7)];
+            m.hull(
+                at(0.228, 0.856 - length * 0.46, 0.079),
+                v(0.118, length, 0.14),
+                0.3,
+                1.16,
+                at(-0.061, 0., -0.082),
+                if kit.get(7) == 1 { shell } else { INK },
+            );
+            m.bar(
+                at(0.215, 0.851, -0.023),
+                at(0.266, 0.891 - length, 0.054),
+                0.018,
+                c,
+            );
+        }
+    }
+    let stamp = v(0., 1.428, -0.258);
+    match kit.get(8) {
+        0 => m.glow(stamp - Vec3::X * 0.049, stamp + Vec3::X * 0.049, 0.019, cap),
+        1 => {
+            for f in [-1., 1.] {
+                m.glow(
+                    stamp + v(0.057 * f, 0.03, 0.),
+                    stamp - v(0., 0.032, 0.),
+                    0.017,
+                    c,
+                );
+            }
+        }
+        _ => m.arc(
+            stamp,
+            Vec3::Z,
+            0.049,
+            0.016,
+            0.018,
+            [0.119, 5.498],
+            12,
+            c,
+            2.55,
+        ),
+    }
     m
 }
 // Pivot at the hip so a stride can rotate each entire leg without splitting the boot.
-pub fn leg(side: usize, s: f32) -> Model {
+pub fn leg(side: usize, s: f32, kit: Suit) -> Model {
     let mut m = Model::default();
     m.hull(
         v(0., -0.213, -0.033),
@@ -226,6 +468,43 @@ pub fn leg(side: usize, s: f32) -> Model {
         v(0.069, -0.85, 0.156),
         0.035,
         accent(side),
+    );
+    match kit.get(5) {
+        0 => m.beam(
+            v(0., -0.464, -0.163),
+            v(0., -0.732, -0.039),
+            0.085,
+            0.043,
+            trim(kit),
+            1.,
+        ),
+        1 => {
+            for f in [-1., 1.] {
+                m.beam(
+                    v(0.062 * f, -0.449, -0.134),
+                    v(0.046 * f, -0.746, -0.043),
+                    0.035,
+                    0.046,
+                    trim(kit),
+                    1.,
+                );
+            }
+        }
+        _ => m.hull(
+            v(s * 0.081, -0.713, 0.122),
+            v(0.14, 0.225, 0.28),
+            0.41,
+            0.685,
+            v(-s * 0.092, 0., -0.112),
+            trim(kit),
+        ),
+    }
+    m.ring(v(s * 0.105, -0.393, -0.072), Vec3::X, 0.054, 0.021, INK, 1.);
+    m.glow(
+        v(s * 0.099, -0.083, -0.059),
+        v(s * 0.098, -0.303, -0.119),
+        0.018,
+        signal(side, kit),
     );
     m
 }
@@ -423,6 +702,9 @@ pub fn gear(rig: Rig, side: usize) -> Model {
 }
 
 pub fn gauntlet(s: f32) -> Model {
+    glove(s, 0, Suit::default())
+}
+pub fn glove(s: f32, side: usize, kit: Suit) -> Model {
     let mut m = Model::default();
     m.beam(
         v(s * 0.03, -0.16, 0.52),
@@ -445,7 +727,7 @@ pub fn gauntlet(s: f32) -> Model {
         v(-0.009 * s, 0.037, 0.136),
         0.172,
         0.056,
-        shell(0),
+        shell(side),
         1.,
     );
     for z in [0.176f32, 0.21, 0.244] {
@@ -453,7 +735,7 @@ pub fn gauntlet(s: f32) -> Model {
             v(-0.060, 0.117 - z * 0.29, z),
             v(0.017, 0.117 - z * 0.29, z),
             0.012,
-            TIDE,
+            signal(side, kit),
         );
     }
     m.panel(v(0., 0., 0.009), v(0.158, 0.136, 0.142), BLACK);
@@ -467,7 +749,7 @@ pub fn gauntlet(s: f32) -> Model {
             STEEL,
             1.,
         );
-        m.panel(v(s * 0.066, y, -0.014), v(0.053, 0.036, 0.067), BONE);
+        m.panel(v(s * 0.066, y, -0.014), v(0.053, 0.036, 0.067), trim(kit));
     }
     m.beam(
         v(-s * 0.063, -0.021, 0.067),
@@ -477,6 +759,23 @@ pub fn gauntlet(s: f32) -> Model {
         SLATE,
         1.,
     );
+    match kit.get(4) {
+        1 => m.ring(v(0., -0.044, 0.225), Vec3::Z, 0.117, 0.021, trim(kit), 1.),
+        2 => {
+            for k in 0..3 {
+                let z = 0.16 + k as f32 * 0.069;
+                m.beam(
+                    v(-0.069, 0.083, z),
+                    v(0.069, 0.083, z),
+                    0.044,
+                    0.035,
+                    trim(kit),
+                    1.,
+                );
+            }
+        }
+        _ => {}
+    }
     m
 }
 
@@ -949,4 +1248,11 @@ pub fn shard(side: usize) -> Model {
         accent(side),
     );
     m
+}
+
+pub fn trim(kit: Suit) -> u32 {
+    [BONE, 0x334054, 0xf4aa32][kit.get(9)]
+}
+pub fn signal(side: usize, kit: Suit) -> u32 {
+    [accent(side), 0xd68dff, 0xf9f35d][kit.get(10)]
 }

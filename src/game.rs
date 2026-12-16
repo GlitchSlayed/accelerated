@@ -122,6 +122,7 @@ impl Session {
     fn enter(&mut self, g: &mut Match) {
         *g = Match::new(self.selected);
         self.screen = Screen::Playing;
+        g.kits[0] = self.front.suit;
         self.local = 0;
         self.status.clear();
         self.held = Input::default();
@@ -132,7 +133,8 @@ impl Session {
     }
     fn host(&mut self, g: &mut Match, address: SocketAddr) -> io::Result<()> {
         let server = ServerThread::lobby(address, self.selected)?;
-        let client = Client::connect(&server.invite.local())?;
+        let mut client = Client::connect(&server.invite.local())?;
+        client.suit = self.front.suit;
         self.room = server.invite.advertised().as_text();
         println!("Join: {}", self.room);
         self.enter(g);
@@ -142,7 +144,8 @@ impl Session {
         Ok(())
     }
     fn join(&mut self, g: &mut Match, invite: &Invite) -> io::Result<()> {
-        let client = Client::connect(invite)?;
+        let mut client = Client::connect(invite)?;
+        client.suit = self.front.suit;
         self.enter(g);
         self.room.clear();
         self.client = Some(client);
@@ -194,12 +197,22 @@ impl Session {
 pub fn run(options: Options) -> io::Result<()> {
     let mut game = Match::new(options.mode);
     let mut s = Session::new(options.mode);
+    if options.capture.is_none() {
+        s.front.load();
+    }
     if options.host {
         s.host(&mut game, options.address())?;
     } else if let Some(invite) = options.join.as_ref() {
         s.join(&mut game, invite)?;
     } else if options.demo || options.capture.is_some() {
-        if options.view != "menu" {
+        if options.view == "wardrobe" {
+            s.front.focus(Panel::Kit, 1);
+            s.front.slot = 0;
+            s.front.preview = 2;
+            s.front.suit = accelerated::equipment::Suit::preset(2);
+            s.front.turn = 0;
+            s.front.rig = accelerated::sim::Rig::Shear;
+        } else if options.view != "menu" {
             s.enter(&mut game);
             s.demo = options.demo;
             s.view = match options.view.as_str() {
@@ -266,6 +279,7 @@ pub fn run(options: Options) -> io::Result<()> {
             Update,
             (
                 advance.run_if(interactive),
+                scene::refresh_kit,
                 scene::sync,
                 hud::sync,
                 sound::update,
@@ -392,6 +406,14 @@ fn advance(
                 .into_iter()
                 .position(hit),
             };
+            if s.front.panel == Panel::Kit {
+                let step = i32::from(hit(KeyCode::KeyD) || tapped(G::RightTrigger))
+                    - i32::from(hit(KeyCode::KeyA) || tapped(G::LeftTrigger));
+                s.front.turn = (s.front.turn + step).rem_euclid(8);
+                if nav.next || nav.prev || nav.left || nav.right {
+                    s.status.clear();
+                }
+            }
             let old = s.selected;
             let action = if hit(KeyCode::KeyH) {
                 Action::Host
@@ -414,6 +436,13 @@ fn advance(
                 Action::Play => {
                     s.enter(g);
                     entered = true;
+                }
+                Action::Save => {
+                    s.status = if s.front.save().is_ok() {
+                        "Loadout saved for the next session.".into()
+                    } else {
+                        "Could not write the loadout file.".into()
+                    }
                 }
                 Action::Join => {
                     s.screen = Screen::Join;

@@ -1,4 +1,5 @@
 //! The dispatch board. Menu state is kept outside physics and network replication.
+use accelerated::equipment::{CATALOG, SLOTS, Suit};
 use accelerated::sim::{Mode, Rig};
 use bevy::prelude::*;
 
@@ -18,6 +19,9 @@ pub struct Front {
     pub row: usize,
     pub pointer: Option<Vec2>,
     pub preview: usize,
+    pub suit: Suit,
+    pub slot: usize,
+    pub turn: i32,
     pub rig: Rig,
     pub fov_steps: i32,
     pub invert: bool,
@@ -30,6 +34,7 @@ pub enum Action {
     Play,
     Host,
     Join,
+    Save,
     Exit,
 }
 #[derive(Default)]
@@ -51,7 +56,7 @@ impl Front {
             Panel::Home => 6,
             Panel::Playlists => MODES.len(),
             Panel::Host => MODES.len() - 1,
-            Panel::Kit => 3,
+            Panel::Kit => 6,
             Panel::Settings => 6,
         }
     }
@@ -83,19 +88,19 @@ impl Front {
                 }
             }
             Panel::Kit => {
-                rows[0] = format!(
-                    "Shell       < {} >",
-                    ["Kite", "Latch", "Wisp"][self.preview]
-                );
-                rows[1] = format!(
-                    "Rig         < {} >",
+                rows[0] = format!("Category   < {} >", CATALOG[self.slot].title);
+                rows[1] = format!("Part       < {} >", self.suit.selected(self.slot).name);
+                rows[2] = format!("Preset     < {} >", ["Kite", "Latch", "Wisp"][self.preview]);
+                rows[3] = format!(
+                    "Inspect    < {} >",
                     if self.rig == Rig::Pulse {
                         "Pulse"
                     } else {
                         "Shear"
                     }
                 );
-                rows[2] = "Back".into();
+                rows[4] = "Save loadout".into();
+                rows[5] = "Back".into();
             }
             Panel::Settings => {
                 let b = |x| if x { "ON" } else { "OFF" };
@@ -187,12 +192,22 @@ impl Front {
                 }
             }
             Panel::Kit if change => match self.row {
-                0 => self.preview = (self.preview as i32 + dir).rem_euclid(3) as usize,
-                1 => {
+                0 => self.slot = (self.slot as i32 + dir).rem_euclid(SLOTS as i32) as usize,
+                1 => self.suit.turn(self.slot, dir),
+                2 => {
+                    self.preview = (self.preview as i32 + dir).rem_euclid(3) as usize;
+                    self.suit = Suit::preset(self.preview);
+                }
+                3 => {
                     self.rig = if self.rig == Rig::Pulse {
                         Rig::Shear
                     } else {
                         Rig::Pulse
+                    }
+                }
+                4 => {
+                    if activate {
+                        return Action::Save;
                     }
                 }
                 _ => self.focus(Panel::Home, 4),
@@ -208,5 +223,94 @@ impl Front {
             _ => {}
         }
         Action::Stay
+    }
+}
+
+const PROFILE: &str = "accelerated-loadout.txt";
+impl Front {
+    pub fn load(&mut self) {
+        let Ok(data) = std::fs::read_to_string(PROFILE) else {
+            return;
+        };
+        if let Some(suit) = Self::decode(&data) {
+            self.suit = suit;
+            self.preview = self.suit.get(0);
+        }
+    }
+    fn decode(data: &str) -> Option<Suit> {
+        let value = data.trim().strip_prefix("ACCELERATED-01:")?;
+        if value.len() != 6 {
+            return None;
+        }
+        Suit::unpack(u32::from_str_radix(value, 16).ok()?)
+    }
+    fn encode(&self) -> String {
+        format!("ACCELERATED-01:{:06x}", self.suit.pack())
+    }
+    pub fn save(&self) -> std::io::Result<()> {
+        use std::io::{self, Write};
+        if let Ok(meta) = std::fs::symlink_metadata(PROFILE)
+            && (!meta.file_type().is_file()
+                || !std::fs::read_to_string(PROFILE)?.starts_with("ACCELERATED-01:"))
+        {
+            return Err(io::Error::other("Not an Accelerated profile"));
+        }
+        let tmp = "accelerated-loadout.txt.new";
+        let mut file = std::fs::File::create_new(tmp)?;
+        writeln!(file, "{}", self.encode())?;
+        file.sync_all()?;
+        drop(file);
+        std::fs::rename(tmp, PROFILE)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn edit_rotate_categories_and_round_trip_without_touching_other_slots() {
+        let mut f = Front::default();
+        f.focus(Panel::Kit, 0);
+        let (mut mode, mut sensitivity, mut sway) = (Mode::Relay, 0.001, true);
+        f.navigate(
+            Nav {
+                left: true,
+                ..default()
+            },
+            &mut mode,
+            &mut sensitivity,
+            &mut sway,
+        );
+        assert_eq!(f.slot, SLOTS - 1);
+        f.navigate(
+            Nav {
+                next: true,
+                right: true,
+                ..default()
+            },
+            &mut mode,
+            &mut sensitivity,
+            &mut sway,
+        );
+        assert_eq!(f.suit.get(SLOTS - 1), 1);
+        assert_eq!(f.suit.get(0), 0);
+        assert_eq!(Front::decode(&f.encode()), Some(f.suit));
+        assert_eq!(Front::decode("ACCELERATED-01:FFFFFF"), None);
+        assert_eq!(Front::decode("ACCELERATED-02:000000"), None);
+        assert_eq!(mode, Mode::Relay);
+        f.focus(Panel::Kit, 4);
+        assert_eq!(
+            f.navigate(
+                Nav {
+                    accept: true,
+                    ..default()
+                },
+                &mut mode,
+                &mut sensitivity,
+                &mut sway
+            ),
+            Action::Save
+        );
     }
 }

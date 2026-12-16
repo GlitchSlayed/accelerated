@@ -165,13 +165,17 @@ impl Server {
             };
             let p = self.clients[index].as_mut().expect("assigned peer");
             p.seen = self.tick;
-            p.stamp = p.stamp.max(cmd.stamp);
+            if p.stamp <= cmd.stamp {
+                self.game.kits[index] = cmd.suit;
+                p.stamp = cmd.stamp;
+            }
             p.accept(cmd.samples);
         }
         Ok(())
     }
     fn disconnect(&mut self, i: usize) {
         if let Some(p) = self.clients[i].take() {
+            self.game.kits[i] = crate::equipment::Suit::preset(i);
             self.retired.push_back((p.nonce, self.tick + TIMEOUT * 6));
             if self.retired.len() > 128 {
                 self.retired.pop_front();

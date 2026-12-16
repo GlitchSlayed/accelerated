@@ -39,6 +39,16 @@ Select **Quick play** to begin. Tide attacks the orange gate, Ember attacks the 
 
 ![The Dispatch menu, player showcase and party seats rendered by Bevy](docs/media/dispatch.png)
 
+## Build your Accelerated
+
+Open **Equipment**. Change the category and part with the left and right arrows, then rotate the preview with **A / D**. Start with Kite, Latch or Wisp, or combine any of the 36 pieces across 12 slots. Every entry has a maker and a story. A Quiet Hours courier can wear a Harbor Nine deckhand’s helmet, an East Loom pennant and the polished metal of Aster Works.
+
+**Save loadout** keeps your selection in `accelerated-loadout.txt` in the working directory. The appearance travels with you into a room. It does not change speed, reach, collision or any ability. The rig inspection row only previews Pulse and Shear; swap between them during a match with Q.
+
+![Wisp in the Equipment editor with its maker and rescue-service history](docs/media/wardrobe.png)
+
+[Read the field guide](docs/FIELD_GUIDE.md) · [Browse the part catalog](src/equipment.rs)
+
 ## Play together
 
 1. **Host:** choose **Host a room**, select a competitive playlist and confirm. Share the invite shown in the waiting room privately. It contains your address and a random code.

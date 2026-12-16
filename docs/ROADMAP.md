@@ -5,13 +5,14 @@ The first court is a systems test: one rules engine handles bot matches, a playe
 ## Current slice
 
 - Three competitive playlists and one solo movement lab.
+- Twelve independent cosmetic slots with thirty-six original parts, in-game maker histories, local save and visual replication.
 - Single-player bot fill and six-seat direct-connect rooms.
 - Original procedural hard-surface characters and gear, Pulse and Shear, two-team UI, scoreboard, a pre-match dispatch board and reactive sound cues.
 - Fixed-rate motion, slide chains, double jumps, wall runs, grappling and sections that fracture and reprint.
 
 ## Next playable milestones
 
-1. Expand the starter equipment viewer into an independent-slot character editor. Give every part an origin, an identifying detail and a reason to exist. Replicate appearance without changing reach or hitboxes.
+1. Replace the blockout proportions with layered, higher-detail armor. Use worn steel, monumental cast concrete and saturated route lights. Keep the render detail separate from the simple collision model. Test close, mid and distant detail levels against real hardware before setting performance targets.
 2. Build a bigger vehicle court with a dedicated relay ruleset, modular vehicle damage and a range of distinct ground and air roles. Keep the standard foot-only playlists available.
 3. Playtest the network under real-world conditions. Track prediction spikes and late input, test multiple screen sizes and investigate congestion control and matchmaking only once direct rooms feel right.
 4. Improve collision edges and grapple feedback, then add another arena, custom match options, spectator controls and replays. Test hardware controllers, headphones, core visibility, photo sensitivity and non-color team cues before a broad release.

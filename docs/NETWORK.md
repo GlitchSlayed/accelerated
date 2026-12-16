@@ -6,7 +6,7 @@ A match has six slots. Humans take seats in the order Tide 1, Ember 1, Tide 2, E
 
 The shared Rust simulation is one bounded state object, not a collection of networked render entities. For Bevy 0.17.3, the upstream compatibility charts list [Lightyear 0.25](https://github.com/cBournhonesque/lightyear#supported-bevy-version), [bevy_renet 3.0](https://github.com/lucaspoffo/renet/blob/master/bevy_renet/README.md) and [Replicon 0.36–0.37](https://github.com/simgine/bevy_replicon#bevy-compatibility). Those are good candidates if the arena expands substantially. For this small fixed-size court, a nonblocking UDP socket and a manually bounded binary format keep the client and headless server on one movement model, without a second replicated ECS.
 
-- **Authority:** The host steps at 120 Hz. A peer can submit a movement direction, aim and button state, never a position, score, collision result or ownership change. At most one movement command is consumed per player per step. Missing frames reuse held movement briefly, never button edges.
+- **Authority:** The host steps at 120 Hz. A peer can submit a validated cosmetic selection, movement direction, aim and button state, never a position, score, collision result or ownership change. At most one movement command is consumed per player per step. Missing frames reuse held movement briefly, never button edges.
 - **Responsiveness:** The client moves immediately and retains unacknowledged inputs. After each authoritative snapshot it restores the local runner's position, velocity, wall normal, jump timers, slide chain, grapple and other movement state, then replays outstanding commands. Small visual corrections decay. Contacts, tackles, possession, scoring and arena damage remain authoritative. See [Gabriel Gambetta's prediction and reconciliation model](https://www.gabrielgambetta.com/client-side-prediction-server-reconciliation.html).
 - **Packet loss:** Send recent input history, normally at 60 packets/second, with immediate sends on action edges. Repeated sequences are deduplicated. Remote motion interpolates over one nominal 30 Hz snapshot interval. See Glenn Fiedler on [redundant input](https://gafferongames.com/post/state_synchronization/) and [snapshot interpolation](https://gafferongames.com/post/snapshot_interpolation/).
 - **Recovery:** Each frame carries the full score, clock, six runner states, core, phase charge, damage and reprint time for every tile. The next valid frame repairs stale topology without retransmitting old debris. Cosmetic fragments are simulated locally. Old snapshots are dropped. Messages are bounded at 1,200 bytes.
@@ -19,6 +19,8 @@ Run the direct two-peer test and the impaired-link test with:
 ```sh
 cargo test --locked --no-default-features --test transport -- --nocapture
 ```
+
+The appearance field is a 32-bit word with twelve two-bit selectors. The fourth value of each selector and the unused high bits are rejected. The host echoes all six validated outfits in each snapshot; a round-trip test checks the result on a second client. Selection never enters the physics code. Use the same build on every peer.
 
 The transport tests use real loopback UDP sockets, not a mocked network interface. One test deliberately delays, drops, duplicates and reorders datagrams in simulation time. It checks score and tile agreement, input acknowledgements, bounded packet size and departure. Another holds two clients in a listen lobby until the host launches the round.
 

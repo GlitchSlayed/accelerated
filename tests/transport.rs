@@ -214,3 +214,21 @@ fn a_listen_lobby_holds_the_round_until_its_host_launches() {
     assert!(launched && !a.waiting && !b.waiting);
     assert!(ga.tick > 0 && gb.tick > 0);
 }
+
+#[test]
+fn two_clients_receive_the_same_custom_appearance() {
+    let mut room = room();
+    let mut a = Client::connect(&room.invite()).unwrap();
+    let mut b = Client::connect(&room.invite()).unwrap();
+    a.suit.turn(1, 1);
+    a.suit.turn(6, 2);
+    a.suit.turn(8, 1);
+    let mut g = Match::new(Mode::Break);
+    for _ in 0..12 {
+        a.step(&mut g, Input::default()).unwrap();
+        room.step().unwrap();
+        b.poll(&mut g).unwrap();
+    }
+    assert_eq!(room.game.kits[0], a.suit);
+    assert_eq!(g.kits[0], a.suit);
+}

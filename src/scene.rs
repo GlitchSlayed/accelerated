@@ -32,7 +32,7 @@ pub enum Part {
     Shock(usize, usize),
     Relay(f32),
     Hand(f32),
-    Equipped(Rig),
+    Equipped(Rig, usize),
     Carried,
 }
 
@@ -127,7 +127,7 @@ pub fn setup(
             Transform::default(),
             Visibility::Hidden,
         ));
-        if !lit || matches!(kind, Part::Hand(_) | Part::Equipped(_) | Part::Carried) {
+        if !lit || matches!(kind, Part::Hand(_) | Part::Equipped(_, _) | Part::Carried) {
             obj.insert(NotShadowCaster);
         }
     };
@@ -157,21 +157,19 @@ pub fn setup(
         }
         let pulse = meshes.add(art::gear(Rig::Pulse, side).finish());
         let shear = meshes.add(art::gear(Rig::Shear, side).finish());
-        if side == 0 {
-            spawn(Part::Equipped(Rig::Pulse), pulse.clone(), true);
-            spawn(Part::Equipped(Rig::Shear), shear.clone(), true);
-        }
-        for i in side * 3..side * 3 + 3 {
+        spawn(Part::Equipped(Rig::Pulse, side), pulse.clone(), true);
+        spawn(Part::Equipped(Rig::Shear, side), shear.clone(), true);
+        for (i, &kit) in g.kits.iter().enumerate().skip(side * 3).take(3) {
             spawn(
                 Part::Body(i),
-                meshes.add(art::suit(side, i % 3).finish()),
+                meshes.add(art::suit(side, kit).finish()),
                 true,
             );
             spawn(Part::Cable(i), cable.clone(), false);
             for sign in [-1., 1.] {
                 spawn(
                     Part::Leg(i, sign),
-                    meshes.add(art::leg(side, sign).finish()),
+                    meshes.add(art::leg(side, sign, kit).finish()),
                     true,
                 );
             }
@@ -184,10 +182,16 @@ pub fn setup(
 fn pose(g: &Match, s: &Session, i: usize) -> Option<Transform> {
     let r = g.runners[i];
     if s.lobby() || s.view == View::Kit {
-        if i != s.front.preview {
+        if i != s.local {
             return None;
         }
-        let a = -0.26 + 0.065 * s.elapsed.sin();
+        let a = -0.26
+            + 0.065 * s.elapsed.sin()
+            + if s.front.panel == crate::front::Panel::Kit {
+                s.front.turn as f32 * std::f32::consts::FRAC_PI_4
+            } else {
+                0.
+            };
         return Some(
             Transform::from_xyz(if s.lobby() { -0.55 } else { 0. }, 0.026, 0.)
                 .with_rotation(Quat::from_rotation_y(a)),
@@ -405,7 +409,9 @@ pub fn sync(
                     .with_rotation(Quat::from_rotation_y(t * 0.71))
             }),
             Part::Hand(sign) => hands.then(|| grip(sign)),
-            Part::Equipped(rig) => (hands && me.rig == rig && !carrying).then(|| grip(1.)),
+            Part::Equipped(rig, side) => {
+                (hands && me.rig == rig && !carrying && side == team(local)).then(|| grip(1.))
+            }
             Part::Carried => (hands && carrying).then(|| {
                 s.camera
                     * Transform::from_xyz(0., -0.125, -0.29)
@@ -425,4 +431,45 @@ pub fn sync(
             *vis = desired;
         }
     }
+}
+
+/// Rebuild only components whose twelve cosmetic indices changed. Materials are shared
+/// across a runner's pieces; replacing a handle releases the previous cached asset.
+pub fn refresh_kit(
+    g: Res<Match>,
+    s: Res<Session>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+    mut parts: Query<(&Part, &mut Mesh3d, &mut MeshMaterial3d<StandardMaterial>)>,
+    mut known: Local<[Option<accelerated::equipment::Suit>; ATHLETES]>,
+    mut last_local: Local<Option<usize>>,
+) {
+    for (i, slot) in known.iter_mut().enumerate() {
+        let suit = if i == s.local && s.lobby() {
+            s.front.suit
+        } else {
+            g.kits[i]
+        };
+        if *slot == Some(suit) && (i != s.local || *last_local == Some(i)) {
+            continue;
+        }
+        *slot = Some(suit);
+        let finish = suit.get(11);
+        let finish = materials.add(StandardMaterial {
+            metallic: [0.29, 0.1, 0.68][finish],
+            perceptual_roughness: [0.41, 0.84, 0.22][finish],
+            ..default()
+        });
+        for (part, mut mesh, mut mat) in &mut parts {
+            let model = match *part {
+                Part::Body(j) if i == j => art::suit(team(i), suit),
+                Part::Leg(j, sign) if i == j => art::leg(team(i), sign, suit),
+                Part::Hand(sign) if i == s.local => art::glove(sign, team(i), suit),
+                _ => continue,
+            };
+            mesh.0 = meshes.add(model.finish());
+            mat.0 = finish.clone();
+        }
+    }
+    *last_local = Some(s.local);
 }

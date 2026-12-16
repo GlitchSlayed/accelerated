@@ -9,6 +9,7 @@ use bevy::prelude::*;
 enum Page {
     Lobby,
     Party,
+    Lore,
     Play,
     Pause,
     Board,
@@ -22,6 +23,8 @@ enum Item {
     PartyHead,
     PartyStatus,
     MenuTitle,
+    Maker,
+    LoreText,
     Selection,
     Menu(u8),
     Rule,
@@ -259,6 +262,34 @@ pub fn setup(mut c: Commands, mut images: ResMut<Assets<Image>>) {
         "",
         false,
     );
+    rect(
+        &mut c,
+        Page::Lore,
+        Static,
+        [523., 564., 708., 116.],
+        dark,
+        0.95,
+    );
+    label(
+        &mut c,
+        Page::Lore,
+        Maker,
+        [548., 584.],
+        16.,
+        TIDE,
+        "",
+        false,
+    );
+    label(
+        &mut c,
+        Page::Lore,
+        LoreText,
+        [548., 620.],
+        15.,
+        white,
+        "",
+        false,
+    );
     rect(&mut c, Play, Static, [456., 23., 368., 56.], dark, 0.86);
     for side in 0..2 {
         rect(
@@ -413,6 +444,7 @@ pub fn sync(
     for (h, mut node, text, color, bg) in &mut widgets {
         let visible = match h.page {
             Page::Lobby => s.lobby(),
+            Page::Lore => s.screen == Screen::Menu && s.front.panel == crate::front::Panel::Kit,
             Page::Party => s.lobby() || (s.screen == Screen::Paused && s.online()),
             Page::Play => playing && active && !board,
             Page::Pause => s.screen == Screen::Paused,
@@ -437,6 +469,16 @@ pub fn sync(
         use Item::*;
         let value = match h.item {
             Static => None,
+            Maker => {
+                let e = s.front.suit.selected(s.front.slot);
+                Some(format!(
+                    "{}   /   {}     {:02} OF 12",
+                    e.name,
+                    e.maker,
+                    s.front.slot + 1
+                ))
+            }
+            LoreText => Some(wrap(s.front.suit.selected(s.front.slot).lore, 67)),
             Selection => {
                 if waiting || joining {
                     node.display = Display::None;
@@ -526,8 +568,8 @@ Port 38130 is optional."
 Friends can join a match in progress."
                     .into()
             } else if s.front.panel == crate::front::Panel::Kit {
-                "Preview the league's modular transit gear.
-Cosmetics never change movement."
+                "Left / right changes the selected item.
+A / D rotates the preview."
                     .into()
             } else if s.front.panel == crate::front::Panel::Settings {
                 "Use left and right to adjust.

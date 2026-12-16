@@ -18,6 +18,7 @@ pub(super) struct Sample {
 pub(super) struct Intent {
     pub nonce: u64,
     pub stamp: u32,
+    pub suit: crate::equipment::Suit,
     pub samples: Vec<Sample>,
     pub leave: bool,
 }
@@ -126,6 +127,7 @@ impl<'a> R<'a> {
 pub(super) fn pack_intent(intent: &Intent, key: &RoomKey) -> Vec<u8> {
     let mut w = W::header(INTENT, intent.nonce);
     w.u32(intent.stamp);
+    w.u32(intent.suit.pack());
     w.u8(u8::from(intent.leave));
     w.u8(intent.samples.len() as u8);
     for s in &intent.samples {
@@ -150,6 +152,7 @@ pub(super) fn unpack_intent(bytes: &[u8], key: &RoomKey) -> Option<Intent> {
     let mut r = R::open(bytes, key, INTENT)?;
     let nonce = r.u64()?;
     let stamp = r.u32()?;
+    let suit = crate::equipment::Suit::unpack(r.u32()?)?;
     let leave = r.u8()? == 1;
     let n = r.u8()? as usize;
     if n > REDUNDANCY {
@@ -182,6 +185,7 @@ pub(super) fn unpack_intent(bytes: &[u8], key: &RoomKey) -> Option<Intent> {
     r.0.is_empty().then_some(Intent {
         nonce,
         stamp,
+        suit,
         leave,
         samples,
     })
@@ -307,6 +311,9 @@ pub(super) fn pack_snapshot(g: &Match, h: Header, key: &RoomKey) -> Vec<u8> {
         Mode::Practice => 3,
     });
     w.u64(g.tick);
+    for suit in g.kits {
+        w.u32(suit.pack());
+    }
     w.u8(g.score[0]);
     w.u8(g.score[1]);
     w.index(g.winner);
@@ -364,6 +371,9 @@ pub(super) fn unpack_snapshot(bytes: &[u8], key: &RoomKey) -> Option<Snapshot> {
         _ => return None,
     });
     g.tick = r.u64()?;
+    for suit in &mut g.kits {
+        *suit = crate::equipment::Suit::unpack(r.u32()?)?;
+    }
     g.score = [r.u8()?, r.u8()?];
     g.winner = r.index(2)?;
     g.clock = r.quant(120.)?;

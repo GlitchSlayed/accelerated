@@ -1,0 +1,30 @@
+# A field guide to the ring
+
+> The alarm lasted eleven minutes. The service board still lists the train as “due.”
+
+**Aerostat, 2041.** In this branch of history, a commuter can cross an ocean in one shift on a ring of moving stations. Eleven minutes without power separated the tracks above Aerostat. Every station had a spare induction core; the gaps between stations were widening. The only people who could deliver those cores in time were the volunteers already working outside.
+
+## The Accelerated
+
+Nobody agreed on what to call them until an exhausted dispatcher shortened “passengers cleared for accelerated transfer” to one word on the board. The name stuck. The first league uniforms still carry transit markings instead of ranks.
+
+- **Level ear:** a second sense of down. In the old stations the floor could become a wall before the lights came back. A runner keeps moving through that turn.
+- **Return weave:** under the outer plates, a bundle of artificial tendons remembers the last landing. The signature second jump cashes it in. In Slipstream, a timed slide keeps that memory alive.
+- **Compass:** a gyroscope on the spine can twist a fall into a burst. An anchor line hooks into the court itself. If the panel goes, the line goes too.
+- **Printer:** a safety field pulls the runner out of a bad fall and reconstructs the field shell back at the approach. The stands call the short absence “missing your stop.”
+
+## The crossing
+
+**Tide** began at the docks. **Ember** began at the furnace district. Turquoise means inbound water service; orange means the morning line. The plain gold **core** is the one piece of equipment nobody is allowed to repaint. Dispatch needs to find it through smoke.
+
+**Pulse** began as a pair of station bells mounted on a fork. A runner rings them together to push a crowd apart or vault off the deck. **Shear** traces the curved light of the shutters used to divide a train. Its narrow sweep rewards getting close. Neither device stayed in service after the ring reopened; both found a second life in the league.
+
+In **Orbitbreak**, only a living handoff counts. **Phase Relay** adds a detour to one of the old substations. **Slipstream** recalls the couriers who slid beneath the closing gates. **Free Run** is the empty first shift, before the barriers go up and the stands fill.
+
+## Makers
+
+The **Dawn Union** made a promise to the families on the first rescue train: every crew member would be recognizable, even upside down. **Harbor Nine** turned dock hardware into heavy, blunt forms. **Quiet Hours** came from the couriers who ran the unofficial night service. Their work has small lights and conspicuous gaps.
+
+**Kiln Four** casts porcelain in the old heat district. **Aster Works** still uses the curves of the departure halls. **East Loom** keeps paper tickets and cloth banners alive. **Sign Office** owns neither a factory nor a team; its two archivists remember what the marks mean.
+
+Each of the [36 catalog entries](../src/equipment.rs) carries its own maker and incident in the Equipment screen. A part cannot be added through the catalog constructor without both. Family, color and finish are independent of allegiance. Choosing one changes no match statistic.

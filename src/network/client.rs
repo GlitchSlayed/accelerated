@@ -21,6 +21,7 @@ pub struct Client {
     pub ack: u32,
     pub slot: Option<usize>,
     pub peers: u8,
+    pub suit: crate::equipment::Suit,
     pub waiting: bool,
     pub snapshots: u64,
     pub missing: u64,
@@ -75,6 +76,7 @@ impl Client {
             ack: 0,
             slot: None,
             peers: 0,
+            suit: crate::equipment::Suit::default(),
             waiting: false,
             snapshots: 0,
             missing: 0,
@@ -106,6 +108,7 @@ impl Client {
             &Intent {
                 nonce: self.nonce,
                 stamp: self.stamp(),
+                suit: self.suit,
                 leave,
                 samples: self.history.iter().skip(n).copied().collect(),
             },
