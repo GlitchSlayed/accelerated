@@ -28,6 +28,8 @@ mod geo;
 #[cfg(feature = "desktop")]
 mod hud;
 #[cfg(feature = "desktop")]
+mod pulse;
+#[cfg(feature = "desktop")]
 mod scene;
 #[cfg(feature = "desktop")]
 mod sound;
@@ -52,7 +54,7 @@ Options:
   --mode break|relay|slip|circuit|free          Free Run is solo only
   --bind IP:PORT                         Default 0.0.0.0:38130 for --host and --server
   --seconds N                            Limit --bot or --simulate duration
-  --view play|breach|critical|recovery|arena|kit|frame|portrait|lineup|menu|wardrobe|nocturne             Set the capture view
+  --view play|breach|critical|recovery|arena|kit|frame|pulse|swing|portrait|lineup|menu|wardrobe|nocturne             Set the capture view
   --tick N                               Advance a capture to simulation tick N";
 #[derive(Default)]
 struct Options {
@@ -147,6 +149,8 @@ impl Options {
                             | "recovery"
                             | "arena"
                             | "kit"
+                            | "pulse"
+                            | "swing"
                             | "frame"
                             | "portrait"
                             | "lineup"

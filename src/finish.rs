@@ -5,47 +5,25 @@ use crate::{
 };
 use accelerated::{equipment::Suit, sim::Rig};
 use bevy::prelude::*;
-use std::f32::consts::TAU;
 
 const WEB: u32 = 0x34403e;
 const LINER: u32 = 0x151e20;
 const ALLOY: u32 = 0x78898c;
-pub fn tool(m: &mut Model, side: usize, rig: Rig) {
+pub fn shear_detail(m: &mut Model) {
     for f in [-1., 1.] {
-        let p = v(0.244 * f, 0.808, -0.071);
-        if rig == Rig::Pulse {
-            for i in 0..14 {
-                let a = i as f32 * TAU / 14.;
-                let d = v(0., a.sin(), a.cos());
-                m.arc(
-                    p,
-                    Vec3::X,
-                    0.254,
-                    0.054,
-                    0.047,
-                    [a, a + 0.36],
-                    7,
-                    if i % 3 == 0 { shell(side) } else { ALLOY },
-                    1.,
-                );
-                m.orb(p + d * 0.253 + Vec3::X * 0.023 * f, 0.015, 5, LINER, 1.);
-            }
-            m.ring(p, Vec3::X, 0.213, 0.01, accent(side), 3.);
-        } else {
-            for i in 0..7 {
-                let a = i as f32 * 0.345 - 1.2;
-                m.arc(
-                    v(f * 0.036, 0.731, 0.128),
-                    Vec3::X,
-                    0.509,
-                    0.016,
-                    0.018,
-                    [a, a + 0.28],
-                    9,
-                    SLATE,
-                    1.,
-                );
-            }
+        for i in 0..7 {
+            let a = i as f32 * 0.345 - 1.2;
+            m.arc(
+                v(f * 0.036, 0.731, 0.128),
+                Vec3::X,
+                0.509,
+                0.016,
+                0.018,
+                [a, a + 0.28],
+                9,
+                SLATE,
+                1.,
+            );
         }
     }
 }

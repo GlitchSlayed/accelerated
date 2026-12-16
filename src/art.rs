@@ -54,8 +54,11 @@ pub fn core() -> Model {
     m
 }
 
-// A folded resonator, not a conventional hammer: a floating bead between two ceramic flywheels.
+// Render assets are independent of the sport simulation.
 pub fn gear(rig: Rig, side: usize) -> Model {
+    if rig == Rig::Pulse {
+        return crate::pulse::bell(side);
+    }
     if rig.emitter() || rig == Rig::Nocturne {
         return crate::finish::instrument(side, rig);
     }
@@ -72,92 +75,6 @@ pub fn gear(rig: Rig, side: usize) -> Model {
     }
     m.panel(v(0., -0.269, 0.), v(0.137, 0.08, 0.14), STEEL);
     match rig {
-        Rig::Pulse => {
-            m.hull(
-                v(0., 0.39, 0.),
-                v(0.144, 0.31, 0.148),
-                0.4,
-                1.22,
-                v(0., 0., -0.022),
-                STEEL,
-            );
-            m.glow(v(0., 0.29, 0.079), v(0., 0.493, 0.081), 0.026, c);
-            let p = v(0., 0.808, -0.071);
-            m.orb(p, 0.143, 6, c, 5.);
-            m.ring(p, Vec3::Y, 0.167, 0.034, INK, 1.);
-            for s in [-1., 1.] {
-                let o = p + Vec3::X * 0.163 * s;
-                m.beam(
-                    v(0., 0.46, 0.),
-                    o - v(0., 0.209, 0.),
-                    0.148,
-                    0.124,
-                    shell(side),
-                    1.,
-                );
-                m.arc(
-                    o,
-                    Vec3::X,
-                    0.242,
-                    0.101,
-                    0.115,
-                    [-0.42, 4.84],
-                    14,
-                    SLATE,
-                    1.,
-                );
-                m.arc(
-                    o + Vec3::X * s * 0.028,
-                    Vec3::X,
-                    0.281,
-                    0.089,
-                    0.091,
-                    [0.68, 3.72],
-                    9,
-                    BONE,
-                    1.,
-                );
-                m.arc(
-                    o + Vec3::X * s * 0.062,
-                    Vec3::X,
-                    0.235,
-                    0.021,
-                    0.042,
-                    [-0.28, 4.74],
-                    17,
-                    c,
-                    5.,
-                );
-                m.arc(o, Vec3::X, 0.197, 0.018, 0.069, [-0.42, 4.84], 18, c, 4.);
-                for a in [0.34f32, 1.2, 2.83, 3.95] {
-                    let offset = v(0., a.sin(), -a.cos());
-                    m.beam(
-                        o + offset * 0.265,
-                        o + offset * 0.324,
-                        0.135,
-                        0.115,
-                        INK,
-                        1.,
-                    );
-                }
-            }
-            m.beam(
-                p + v(-0.185, 0., 0.253),
-                p + v(0.185, 0., 0.253),
-                0.134,
-                0.144,
-                STEEL,
-                1.,
-            );
-            for s in [-1., 1.] {
-                m.glow(
-                    p + v(s * 0.08, -0.045, 0.33),
-                    p + v(s * 0.08, 0.045, 0.33),
-                    0.027,
-                    c,
-                );
-            }
-        }
         Rig::Shear => {
             // One offset segmented crescent and its moving inner track.
             let p = v(0., 0.731, 0.128);
@@ -201,9 +118,13 @@ pub fn gear(rig: Rig, side: usize) -> Model {
         }
         _ => unreachable!(),
     }
-    crate::finish::tool(&mut m, side, rig);
+    crate::finish::shear_detail(&mut m);
     m
 }
+
+// Extra sleeve past the crook of the elbow covers the widest sprint view.
+pub const SLEEVE_END: [f32; 4] = [1.224, 0.114, 0.121, 0.453];
+pub const SLEEVE_ROT: f32 = FRAC_PI_2 + 0.193;
 
 pub fn gauntlet(s: f32) -> Model {
     glove(s, 0, Suit::default())
@@ -224,7 +145,10 @@ pub fn glove(s: f32, side: usize, kit: Suit) -> Model {
             [0.345, 0.096, 0.103, 0.031],
             [0.48, 0.083, 0.094, 0.043],
             [0.59, 0.081, 0.093, 0.122],
-            [0.68, 0.075, 0.088, 0.26],
+            [0.68, 0.083, 0.094, 0.221],
+            [0.77, 0.098, 0.106, 0.327],
+            [0.924, 0.116, 0.122, 0.444],
+            SLEEVE_END,
         ],
         0.76,
         0x223037,
@@ -232,7 +156,7 @@ pub fn glove(s: f32, side: usize, kit: Suit) -> Model {
     m.add(
         fore,
         Vec3::ZERO,
-        Quat::from_rotation_x(FRAC_PI_2 + 0.193),
+        Quat::from_rotation_x(SLEEVE_ROT),
         Vec3::ONE,
     );
     for i in 0..5 {
@@ -307,73 +231,205 @@ pub fn glove(s: f32, side: usize, kit: Suit) -> Model {
         p(-0.034, 0., 0.),
         0x454c47,
     );
-    // Narrow knuckle leaves and separate hinge ridges read above the
-    // illuminated wrist strip at the very edge of the camera.
+    // Each digit has its own taper and a few rolled seams around articulated
+    // knuckles. The full glove is only used by the local camera.
+    let digit = |m: &mut Model, a: Vec3, b: Vec3, r: f32, color: u32| {
+        let axis = b - a;
+        let mut pad = Model::default();
+        let h = axis.length();
+        pad.loft(
+            Vec3::ZERO,
+            &[
+                [-0.57 * r, 0.61 * r, 0.67 * r, 0.],
+                [-0.20 * r, 0.90 * r, 0.89 * r, 0.],
+                [0., r, r, 0.],
+                [h * 0.43, r * 0.97, r, 0.],
+                [h, r * 0.88, r * 0.91, 0.],
+                [h + r * 0.3, r * 0.79, r * 0.82, 0.],
+                [h + r * 0.61, r * 0.57, r * 0.62, 0.],
+            ],
+            0.75,
+            color,
+        );
+        m.add(
+            pad,
+            a,
+            Quat::from_rotation_arc(Vec3::Y, axis.normalize()),
+            Vec3::ONE,
+        );
+    };
     for i in 0..4 {
         let t = i as f32;
-        let y = 0.052 - t * 0.034;
-        let knuckle = p(0.052, y, -0.028 + t * 0.004);
-        let curl = if s < 0. {
-            [0.082, 0.091, 0.055, 0.036][i]
-        } else {
-            0.
-        };
-        let mid = p(
-            0.02 + curl * 0.23,
-            y + 0.004,
-            -0.076 + t * 0.004 - curl * 0.27,
+        let y = 0.05 - 0.034 * t;
+        let r = if i == 3 { 0.0155 } else { 0.0178 };
+        let base = p(0.061, y, 0.032);
+        let knuckle = p(0.057, y, -0.033 + t * 0.004);
+        let mid = p(0.011, y + 0.002, -0.075 + t * 0.004);
+        let tip = p(-0.047, y - 0.002, -0.06 + t * 0.004);
+        let end = p(-0.056, y - 0.003, -0.017 + t * 0.002);
+        digit(&mut m, base, knuckle, r, 0x313a38);
+        digit(&mut m, knuckle, mid, r, 0x253034);
+        digit(&mut m, mid, tip, r, 0x262d2e);
+        digit(&mut m, tip, end, r, 0x172021);
+        m.orb(knuckle, r * 1.1, 8, 0x3b484c, 1.);
+        let a = knuckle + p(0.014, 0., -0.009);
+        let b = mid + p(0.009, 0., -0.012);
+        digit(&mut m, a, b, 0.0118, 0x57605c);
+        let seam = p(0.004, 0., -0.012);
+        let edge = p(0., 0., 0.016);
+        m.bar(
+            a.lerp(b, 0.23) + seam,
+            a.lerp(b, 0.78) + seam,
+            0.003,
+            0x89938b,
         );
-        let tip = p(
-            -0.043 + curl * 0.64,
-            y - 0.002 + t * curl * 0.14,
-            -0.061 + t * 0.004 - curl,
-        );
-        m.orb(knuckle, 0.018, 7, 0x3b484c, 1.);
-        m.beam(
-            knuckle + p(0.019, 0., 0.),
-            mid + p(0.015, 0., 0.),
-            0.027,
-            0.012,
-            0x59615f,
+        digit(&mut m, tip + edge, end, 0.015, 0x2e3535);
+        m.arc(
+            tip + edge,
+            (end - tip).normalize(),
+            r * 0.939,
+            0.004,
+            0.004,
+            [0., TAU],
+            22,
+            0x434d48,
             1.,
         );
-        m.beam(
-            p(0.069, y, 0.032),
-            knuckle + p(0.017, 0., 0.),
-            0.019,
-            0.017,
-            0x2c3536,
+        m.arc(
+            tip,
+            (tip - mid).normalize(),
+            r * 0.96,
+            0.004,
+            0.004,
+            [0., TAU],
+            22,
+            0x39413e,
             1.,
         );
-        m.contour(knuckle, v(0.046, 0.033, 0.051), 0x3c4446);
-        m.beam(knuckle, mid, 0.037, 0.028, SLATE, 1.);
-        m.contour(mid, v(0.032, 0.031, 0.045), trim(kit));
-        m.beam(mid, tip, 0.034, 0.029, 0x333933, 1.);
-        let end = tip + p(-0.016, 0., 0.04 - curl * 0.68);
-        m.bar(tip, end, 0.023, BLACK);
-        m.orb(end, 0.012, 6, BLACK, 1.);
-        m.orb(tip, 0.014, 6, 0x45545b, 1.);
-        let seam = knuckle + p(0.018, 0.006, 0.);
-        m.bar(seam, seam + p(0.002, -0.004, 0.023), 0.003, SILVER);
     }
-    m.contour(p(-0.051, 0.016, 0.03), v(0.062, 0.096, 0.071), 0x495048);
-    m.beam(
-        p(-0.058, -0.004, 0.061),
-        p(-0.087, 0.057, -0.023),
-        0.043,
-        0.04,
-        0x343b36,
+    let pad = p(-0.052, -0.012, 0.041);
+    let joint = p(-0.067, 0.038, 0.002);
+    let bend = p(-0.067, 0.058, -0.041);
+    let end = p(-0.035, 0.058, -0.066);
+    digit(&mut m, pad, joint, 0.035, 0x222c2e);
+    digit(&mut m, joint, bend, 0.024, 0x293331);
+    digit(&mut m, bend, end, 0.021, 0x48524d);
+    let outside = p(-0.016, 0., 0.);
+    digit(&mut m, joint + outside, bend + outside, 0.013, 0x53605a);
+    for t in [0.35, 0.55, 0.75] {
+        m.arc(
+            pad.lerp(joint, t),
+            (joint - pad).normalize(),
+            0.034,
+            0.004,
+            0.004,
+            [0., TAU],
+            26,
+            0x394642,
+            1.,
+        );
+    }
+    m.arc(
+        bend,
+        (end - bend).normalize(),
+        0.021,
+        0.003,
+        0.007,
+        [0., TAU],
+        28,
+        0x101c21,
         1.,
     );
-    m.contour(p(-0.083, 0.059, -0.023), v(0.04, 0.052, 0.053), 0x687070);
-    m.beam(
-        p(-0.083, 0.061, -0.021),
-        p(-0.049, 0.071, -0.066),
-        0.034,
-        0.032,
-        0x333e36,
-        1.,
+    // An articulated back-of-hand shell split by three shallow folds.
+    // The closing seam follows the thumb instead of cutting across the palm.
+    let top = |x: f32, y: f32| p(x, y, 0.081 - (x * 0.39).abs());
+    m.plate(
+        &[
+            top(-0.037, -0.044),
+            top(-0.032, 0.041),
+            top(0.011, 0.063),
+            top(0.054, 0.042),
+            top(0.055, -0.034),
+            top(0.032, -0.058),
+        ],
+        v(0., 0., -0.038),
+        0x222d30,
     );
+    for j in 0..3 {
+        let y = j as f32 * 0.029 - 0.032;
+        let at = |x, offset| top(x, y + offset) + Vec3::Z * 0.008;
+        m.plate(
+            &[
+                at(-0.027, -0.008),
+                at(-0.015, 0.012),
+                at(0.04, 0.009),
+                at(0.046, -0.009),
+                at(0.007, -0.014),
+            ],
+            -Vec3::Z * 0.016,
+            0x606760,
+        );
+        m.bar(
+            at(-0.011, -0.001),
+            at(0.026, 0.001),
+            0.0026,
+            if j == 0 { 0xb48748 } else { 0x1a2425 },
+        );
+    }
+    for i in 0..5 {
+        let a = i as f32 * 0.015 - 0.033;
+        m.bar(top(-0.031, a), top(-0.032, a + 0.009), 0.0024, 0xada28a);
+    }
+    for j in 0..3 {
+        let z = 0.244 + j as f32 * 0.03;
+        m.arc(
+            v(0., -0.29 * z, z),
+            v(0., -0.29, 1.),
+            0.096 + (z - 0.25) * 0.15,
+            0.008,
+            0.004,
+            [0., TAU],
+            38,
+            0x1a2527,
+            1.,
+        );
+    }
+    // A wide, close-fitting cuff narrows toward the glove. The check tabs
+    // use the same ochre and brushed alloy as the station's transit plates.
+    for side in [-1., 1.] {
+        let q = |x: f32, y, z| v(x * side, y, z);
+        m.plate(
+            &[
+                q(0.054, 0.048, 0.099),
+                q(0.079, 0.017, 0.117),
+                q(0.112, -0.063, 0.26),
+                q(0.097, -0.076, 0.374),
+                q(0.048, -0.025, 0.319),
+                q(0.054, 0.031, 0.168),
+            ],
+            q(-0.027, -0.026, 0.),
+            0x47534f,
+        );
+        m.filament(
+            &[
+                q(0.068, 0.041, 0.129),
+                q(0.09, 0.009, 0.204),
+                q(0.103, -0.049, 0.298),
+            ],
+            0.006,
+            0x7c887f,
+            1.,
+        );
+        for k in 0..3 {
+            let u = k as f32 * 0.019;
+            m.bar(
+                q(0.09, -0.001 - u * 0.27, 0.19 + u),
+                q(0.095, -0.023 - u * 0.27, 0.199 + u),
+                0.005,
+                if k == 0 { 0xd49538 } else { INK },
+            );
+        }
+    }
     let case = p(-0.026, 0.041, 0.168);
     m.plate(
         &[
@@ -433,6 +489,7 @@ pub fn glove(s: f32, side: usize, kit: Suit) -> Model {
         }
         _ => {}
     }
+    m.soften();
     m
 }
 

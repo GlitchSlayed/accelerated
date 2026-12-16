@@ -33,13 +33,14 @@ pub enum View {
     Kit,
     Portrait,
     Frame,
+    Pulse,
     Lineup,
 }
 impl View {
     pub fn studio(self) -> bool {
         matches!(
             self,
-            Self::Kit | Self::Frame | Self::Portrait | Self::Lineup
+            Self::Kit | Self::Frame | Self::Pulse | Self::Portrait | Self::Lineup
         )
     }
 }
@@ -245,6 +246,18 @@ fn shield_study(view: &str) -> Match {
     game
 }
 
+fn pulse_study() -> Match {
+    let mut game = Match::new(Mode::Break);
+    for t in 0..127 {
+        game.tick_play(Some(Input {
+            aim: Vec3::NEG_Z,
+            strike: t == 101,
+            ..default()
+        }));
+    }
+    game
+}
+
 pub fn run(options: Options) -> io::Result<()> {
     let mut game = Match::with_teams(options.mode, options.teams);
     let mut s = Session::new(options.mode);
@@ -276,6 +289,7 @@ pub fn run(options: Options) -> io::Result<()> {
             s.view = match options.view.as_str() {
                 "kit" => View::Kit,
                 "frame" => View::Frame,
+                "pulse" => View::Pulse,
                 "portrait" => View::Portrait,
                 "lineup" => View::Lineup,
                 "arena" => View::Arena,
@@ -289,7 +303,9 @@ pub fn run(options: Options) -> io::Result<()> {
                     .tick
                     .unwrap_or(if s.view == View::Play { 97 } else { 134 });
                 if !s.view.studio() {
-                    if matches!(options.view.as_str(), "breach" | "critical" | "recovery") {
+                    if options.view == "swing" {
+                        game = pulse_study();
+                    } else if matches!(options.view.as_str(), "breach" | "critical" | "recovery") {
                         game = shield_study(&options.view);
                     } else {
                         for _ in 0..tick {
@@ -702,6 +718,16 @@ fn interactive(session: Res<Session>) -> bool {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn swing_capture_uses_a_live_pulse_animation() {
+        let runner = super::pulse_study().runners[0];
+        assert_eq!(runner.rig, accelerated::sim::Rig::Pulse);
+        assert!(
+            (0.05..0.31).contains(&runner.swing),
+            "swing: {}",
+            runner.swing
+        );
+    }
     #[test]
     fn capture_studies_exercise_real_contacts_and_recovery() {
         let study = |view| super::shield_study(view).runners[0];

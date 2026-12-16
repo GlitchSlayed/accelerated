@@ -120,7 +120,7 @@ Run `cargo run --profile preview --locked -- --host --mode circuit` or pick **Cl
 
 ![Glint crossing light trails in first person in Closed Circuit](docs/media/circuit.png)
 
-[Inspect Nocturne and its fabrication history](docs/media/nocturne.png)
+[P-07 Bellweather, the Floodwall Pulse rig](docs/media/pulse.png) · [Inspect Nocturne and its fabrication history](docs/media/nocturne.png)
 
 ## Crossing shift
 
@@ -140,9 +140,11 @@ cargo run --locked -- --capture frame.png --view play --tick 97
 cargo run --locked -- --capture lineup.png --view lineup
 cargo run --locked -- --capture runner.png --view kit
 cargo run --locked -- --capture visor.png --view critical
+cargo run --locked -- --capture bellweather.png --view pulse
+cargo run --locked -- --capture swing.png --view swing
 ```
 
-For close-ups, use `--view portrait` or `--view frame`. The `breach`, `critical` and `recovery` views stage short Closed Circuit duels with scripted inputs, not substituted HUD values.
+For close-ups, use `--view portrait` or `--view frame`. The `pulse` view isolates Bellweather at the gantry. The `swing` view pauses a scripted Orbitbreak play during a live swing. The `breach`, `critical` and `recovery` views stage short Closed Circuit duels with scripted inputs, not substituted HUD values.
 
 The desktop has been compiled and frames captured offscreen using software Vulkan. Automated tests exercise movement, destruction, scoring, room launch, bad invites, capacity and packet loss. A dedicated local server has been exercised with two separate bot processes and a [128-client loopback workload](docs/NETWORK.md#large-rooms). Wide-area latency, controller hardware and real sound output still need playtesting. The software renderer is not a frame-rate benchmark.
 

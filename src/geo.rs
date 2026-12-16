@@ -34,6 +34,31 @@ pub struct Model {
     col: Vec<[f32; 4]>,
 }
 impl Model {
+    /// Smooth only highlights that continue around a rolled edge. Coincident
+    /// vertices on a sharp seam still have separate normals. Position keys
+    /// are quantized to include the closing point on circles and rounded lofts.
+    pub fn soften(&mut self) {
+        use std::collections::HashMap;
+        let mut linked = HashMap::<[i32; 3], Vec<usize>>::new();
+        for (i, p) in self.pos.iter().enumerate() {
+            linked
+                .entry(p.map(|x| (x * 100000.).round() as i32))
+                .or_default()
+                .push(i);
+        }
+        let old = self.nor.clone();
+        for ids in linked.values() {
+            for &i in ids {
+                let axis = Vec3::from(old[i]);
+                let sum = ids
+                    .iter()
+                    .map(|&j| Vec3::from(old[j]))
+                    .filter(|n| n.dot(axis) > 0.79)
+                    .sum::<Vec3>();
+                self.nor[i] = sum.normalize_or_zero().to_array();
+            }
+        }
+    }
     pub fn finish(self) -> Mesh {
         self.surface(None)
     }
@@ -383,6 +408,19 @@ mod tests {
         mesh.pos.len() / 3
     }
 
+    #[test]
+    fn both_teams_have_well_formed_pulse_and_first_person_meshes() {
+        for side in 0..2 {
+            let head = inspect(&crate::art::gear(accelerated::sim::Rig::Pulse, side));
+            let hands =
+                [-1., 1.].map(|sign| inspect(&crate::art::glove(sign, side, Suit::default())));
+            assert_eq!(hands[0], hands[1]);
+            let far = inspect(&crate::pulse::distant(side));
+            assert!(far * 20 < head);
+            println!("Distant Pulse: {far} triangles");
+            println!("Side {side}: {head} Pulse triangles, {hands:?} local glove triangles");
+        }
+    }
     #[test]
     fn runner_profiles_keep_their_motion_pivots_and_have_a_lighter_lod() {
         for preset in 0..3 {

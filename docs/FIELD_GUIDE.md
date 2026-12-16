@@ -17,7 +17,7 @@ Nobody agreed on what to call them until an exhausted dispatcher shortened “pa
 
 **Tide** began at the docks. **Ember** began at the furnace district. Turquoise means inbound water service; orange means the morning line. The plain gold **core** is the one piece of equipment nobody is allowed to repaint. Dispatch needs to find it through smoke.
 
-**Pulse** began as a pair of station bells mounted on a fork. A runner rings them together to push a crowd apart or vault off the deck. **Shear** traces the curved light of the shutters used to divide a train. Its narrow sweep rewards getting close. Neither device stayed in service after the ring reopened; both found a second life in the league.
+**Pulse** began as a pair of station bells mounted on a fork. A runner rings them together to push a crowd apart or vault off the deck. Floodwall’s **P-07 Bellweather** still wears the ochre inspection marks it picked up working Lock Twelve. When its blue-green rim lights, old dispatchers swear they can hear the last train home. **Shear** traces the curved light of the shutters used to divide a train. Its narrow sweep rewards getting close. Neither device stayed in service after the ring reopened; both found a second life in the league.
 
 In **Orbitbreak**, only a living handoff counts. **Phase Relay** adds a detour to one of the old substations. **Slipstream** recalls the couriers who slid beneath the closing gates. **Free Run** is the empty first shift, before the barriers go up and the stands fill.
 
