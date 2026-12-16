@@ -12,7 +12,7 @@
 
 This is a **playable prototype**, not a finished game. Play solo practice, local bot matches or direct-connect multiplayer. **3v3 is the default, not the limit.** Balanced teams can range from 1v1 to experimental 64v64. Large rooms have been load-tested on one machine, not over the internet. No account or dedicated hosting is required to play on a LAN.
 
-For an unsigned desktop build or the experimental [offline WebGPU build](docs/PREVIEWS.md#browser-preview), see [Development previews](docs/PREVIEWS.md). For source builds, install a current stable Rust toolchain (1.88 or newer), Git and a working graphics driver. On Linux, install the native development packages first:
+See [Development previews](docs/PREVIEWS.md) for desktop builds, [offline WebGPU](docs/PREVIEWS.md#browser-preview) and [experimental handheld packages](docs/PREVIEWS.md#handheld-previews). Online rooms are desktop-only. The touch layout can be previewed locally with `--touch`. For source builds, install a current stable Rust toolchain (1.88 or newer), Git and a working graphics driver. On Linux, install the native development packages first:
 
 ```sh
 # Fedora

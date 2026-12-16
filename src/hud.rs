@@ -188,7 +188,7 @@ fn glass(c: &mut Commands, images: &mut Assets<Image>, item: Item, [x, y]: [f32;
     ));
 }
 
-pub fn setup(mut c: Commands, mut images: ResMut<Assets<Image>>) {
+pub fn setup(mut c: Commands, mut images: ResMut<Assets<Image>>, s: Res<Session>) {
     use Item::*;
     use Page::{Board, Help, Lobby, Play};
     let dark = 0x061322;
@@ -484,7 +484,11 @@ pub fn setup(mut c: Commands, mut images: ResMut<Assets<Image>>) {
         [640., 401.],
         16.,
         white,
-        "ESC  RESUME    M  LEAVE    F1  CONTROLS",
+        if s.front.touch {
+            "RETURN TO THE COURT OR LEAVE THE MATCH"
+        } else {
+            "ESC  RESUME    M  LEAVE    F1  CONTROLS"
+        },
         true,
     );
     rect(&mut c, Board, Static, [293., 163., 694., 400.], dark, 0.94);
@@ -509,7 +513,11 @@ pub fn setup(mut c: Commands, mut images: ResMut<Assets<Image>>) {
         [640., 542.],
         15.,
         GOLD,
-        "F1   CLOSE CONTROLS",
+        if s.front.touch {
+            "LANDSCAPE   /   OFFLINE"
+        } else {
+            "F1   CLOSE CONTROLS"
+        },
         true,
     );
     label(
@@ -601,7 +609,7 @@ pub fn sync(
         let mut y = h.y + pad.y;
         let mut col = h.col;
         use Item::*;
-        let capture_help = if s.front.browser {
+        let capture_help = if s.front.offline {
             "Web preview  Offline play only"
         } else {
             "F9           Save a screenshot"
@@ -619,6 +627,21 @@ pub fn sync(
                 me.ride.spec().role
             )),
             BayStory => Some(wrap(me.ride.spec().story, 37)),
+            Controls if s.front.touch => Some(
+                "Drag left half      Move. Drag near a wall in the air to run it.
+Drag right half    Look. Drag USE while held to turn, too.
+JUMP                  Air jump, wall kick or lift
+GRIP                   Grapple. Release to sling.
+SLIDE                 Slide. Tap JUMP during a slide in Slipstream.
+DASH                 Burst in the direction of movement
+USE                    Strike, fire or throw a held core
+RIG / PASS         Cycle equipment / pass the core
+FOCUS               Alternate stance in Circuit or Free Run
+Freight Relay     BOARD for crew, BRAKE to stop, BOOST to surge
+                             SERVICE for support frames
+PAUSE               Resume or return to Dispatch"
+                    .into(),
+            ),
             Controls if driving => Some(format!(
                 "WASD         Steer         SHIFT   Boost\nSPACE        Jump or lift in an air frame\nCTRL / C     Brake on wheels, descend in air\nE / RMB      Hold near a crew vehicle to board, release to leave\n1-0 / Q      Choose a frame when stopped in the home bay\nLMB          Use frame rig, or throw your core\nF            Pass core\nZ            Vesper: relay pulse    Weaver: repair pulse\nTAB / ESC    Scoreboard / pause and room details\nPGUP / PGDN  Turn roster or scoreboard pages\n[ ]          Mouse sensitivity\nF2 / F3      Camera movement / HUD\n{capture_help}"
             )),
@@ -730,6 +753,9 @@ pub fn sync(
                     occupant
                 ))
             }
+            PartyStatus if pages > 1 && s.front.touch => {
+                Some(format!("PAGE   {}/{}", page + 1, pages))
+            }
             PartyStatus if pages > 1 => Some(format!("PGUP/DN   {}/{}", page + 1, pages)),
             PartyStatus => Some(
                 s.client
@@ -753,9 +779,14 @@ Port 38130 is optional."
                         .into()
                 }
             } else if s.front.panel == crate::front::Panel::Kit {
-                "Left / right changes the selected item.
+                if s.front.touch {
+                    "Tap a row to cycle an item.
+Use the arrows to fine-tune."
+                } else {
+                    "Left / right changes the selected item.
 A / D rotates the preview."
-                    .into()
+                }
+                .into()
             } else if s.front.panel == crate::front::Panel::Settings {
                 "Use left and right to adjust.
 Settings apply for this session."
@@ -764,7 +795,9 @@ Settings apply for this session."
                 wrap(s.selected.rule(), 43)
             }),
             Prompt => Some(
-                if waiting && s.server.is_some() {
+                if s.front.touch {
+                    "TAP A ROW TO SELECT"
+                } else if waiting && s.server.is_some() {
                     "ENTER  LAUNCH       ESC  LEAVE"
                 } else if waiting {
                     "ESC  LEAVE ROOM"
@@ -778,7 +811,15 @@ Settings apply for this session."
                 .into(),
             ),
             Join => Some(
-                if s.front.browser && s.front.teams.alternate(s.selected).is_none() {
+                if s.front.touch {
+                    if s.front.teams.ravel() {
+                        "RAVEL   /   OFFLINE"
+                    } else if s.front.teams.fusebox() {
+                        "FUSEBOX   /   OFFLINE"
+                    } else {
+                        "TOUCH   /   OFFLINE"
+                    }
+                } else if s.front.offline && s.front.teams.alternate(s.selected).is_none() {
                     "WEB  /  OFFLINE       LEFT/RIGHT  SIZE"
                 } else if waiting {
                     "Online  /  Rooms are invite-only"
@@ -936,7 +977,12 @@ Settings apply for this session."
                 "AIRBORNE".into()
             }),
             Gear => Some(if carrying {
-                "CORE   /   LMB PASS".into()
+                if s.front.touch {
+                    "CORE   /   USE"
+                } else {
+                    "CORE   /   LMB PASS"
+                }
+                .into()
             } else if driving {
                 me.ride.spec().name.into()
             } else if me.rhythm.wind > 0 {
@@ -948,7 +994,11 @@ Settings apply for this session."
                     me.rhythm.heat as u16 * 100 / 255
                 )
             } else {
-                format!("{}   [Q]", me.rig.title())
+                if s.front.touch {
+                    me.rig.title().to_owned()
+                } else {
+                    format!("{}   [Q]", me.rig.title())
+                }
             }),
             Charges if bay => Some("BAY   /   1-0 OR Q    SELECT".into()),
             Charges if driving => Some(if me.ride.driver.is_some() {
@@ -956,9 +1006,19 @@ Settings apply for this session."
             } else if me.dash_cd > 0. {
                 format!("BOOST   {:.1}s", me.dash_cd)
             } else if matches!(me.ride.frame, 5 | 9) {
-                "SHIFT BOOST    Z SERVICE".into()
+                if s.front.touch {
+                    "BOOST   /   SERVICE"
+                } else {
+                    "SHIFT BOOST    Z SERVICE"
+                }
+                .into()
             } else {
-                "SHIFT BOOST    E BOARD".into()
+                if s.front.touch {
+                    "BOOST   /   BOARD"
+                } else {
+                    "SHIFT BOOST    E BOARD"
+                }
+                .into()
             }),
             Charges => {
                 let state = |t: f32| {
@@ -1091,13 +1151,16 @@ Settings apply for this session."
                 }
                 if pages > 1 {
                     lines.push_str(&format!(
-                        "\nPGUP / PGDN  {}/{}     {}",
+                        "\n{}  {}/{}     {}",
+                        if s.front.touch { "PAGE" } else { "PGUP / PGDN" },
                         page + 1,
                         pages,
                         g.field().court()
                     ));
                 }
-                lines.push_str(if s.online() {
+                lines.push_str(if s.front.touch {
+                    ""
+                } else if s.online() {
                     "\nAutomatic rematch   /   ESC for room"
                 } else if g.winner.is_some() {
                     "\nENTER  Replay       M  Menu"

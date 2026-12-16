@@ -98,7 +98,8 @@ pub fn setup(
         DirectionalLight {
             color: rgb(0xffcf9d),
             illuminance: if s.stadium { 5290. } else { 10500. },
-            shadows_enabled: true,
+            // Bevy 0.17 mobile sample disables shadows on incompatible Android adapters.
+            shadows_enabled: !cfg!(target_os = "android"),
             ..default()
         },
         CascadeShadowConfigBuilder {
@@ -159,7 +160,11 @@ pub fn setup(
             },
             ..default()
         },
-        Msaa::Sample4,
+        if cfg!(any(target_os = "android", target_os = "ios")) {
+            Msaa::Off
+        } else {
+            Msaa::Sample4
+        },
         Tonemapping::TonyMcMapface,
         Bloom {
             intensity: 0.11,
@@ -534,7 +539,7 @@ pub fn venue(
     *last = Some(stadium);
     ambient.brightness = if stadium { 205. } else { 146. };
     for mut light in &mut lamps {
-        light.illuminance = match (stadium, light.shadows_enabled) {
+        light.illuminance = match (stadium, light.color == rgb(0xffcf9d)) {
             (true, true) => 5290.,
             (true, false) => 5680.,
             (false, true) => 10500.,

@@ -301,9 +301,10 @@ pub fn run(options: Options) -> io::Result<()> {
     let mut game = Match::with_teams(options.mode, options.teams);
     let mut s = Session::new(options.mode);
     s.front.teams = options.teams;
-    s.front.browser = cfg!(target_arch = "wasm32");
+    s.front.touch = options.touch || cfg!(any(target_os = "android", target_os = "ios"));
+    s.front.offline = s.front.touch || cfg!(target_arch = "wasm32");
     s.stadium = options.stadium;
-    if options.capture.is_none() {
+    if options.capture.is_none() && !s.front.touch {
         s.front.load();
     }
     if options.host {
@@ -403,6 +404,14 @@ pub fn run(options: Options) -> io::Result<()> {
             title: "ACCELERATED   //   Orbitbreak".into(),
             canvas: cfg!(target_arch = "wasm32").then(|| "#accelerated".to_owned()),
             fit_canvas_to_parent: cfg!(target_arch = "wasm32"),
+            mode: if cfg!(any(target_os = "android", target_os = "ios")) {
+                bevy::window::WindowMode::BorderlessFullscreen(
+                    bevy::window::MonitorSelection::Primary,
+                )
+            } else {
+                default()
+            },
+            resizable: !cfg!(any(target_os = "android", target_os = "ios")),
             resolution: (1280, 720).into(),
             present_mode: PresentMode::AutoNoVsync,
             ..default()
@@ -438,7 +447,10 @@ pub fn run(options: Options) -> io::Result<()> {
     app.insert_resource(s)
         .insert_resource(game)
         .insert_resource(ClearColor(Color::srgb(0.024, 0.051, 0.089)))
-        .add_systems(Startup, (scene::setup, hud::setup, sound::setup))
+        .add_systems(
+            Startup,
+            (scene::setup, hud::setup, sound::setup, crate::touch::setup),
+        )
         .add_systems(
             Update,
             (
@@ -448,6 +460,7 @@ pub fn run(options: Options) -> io::Result<()> {
                 scene::venue,
                 scene::sync,
                 hud::sync,
+                crate::touch::sync,
                 sound::update,
                 capture,
             )
@@ -470,6 +483,8 @@ fn advance(
     window: Single<&Window, With<PrimaryWindow>>,
     mut exit: MessageWriter<AppExit>,
     pads: Query<&Gamepad>,
+    touches: Res<Touches>,
+    mut gestures: Local<crate::touch::Gestures>,
 ) {
     let s = &mut *session;
     let g = &mut *game;
@@ -478,8 +493,9 @@ fn advance(
         return;
     }
     s.elapsed += dt;
-    let hit = |k| keys.just_pressed(k);
-    let held = |k| keys.pressed(k);
+    let touch = gestures.read(s, g, &touches, window.size());
+    let hit = |k| keys.just_pressed(k) || touch.hit(k);
+    let held = |k| keys.pressed(k) || touch.held(k);
     let pad = pads.iter().next();
     s.front.pad = pad.is_some();
     let tapped = |b| pad.is_some_and(|p| p.just_pressed(b));
@@ -526,7 +542,7 @@ fn advance(
             s.front.page = (s.front.page + 1) % pages;
         }
     }
-    let click = mouse.just_pressed(MouseButton::Left);
+    let click = mouse.just_pressed(MouseButton::Left) || touch.point.is_some() || touch.start_fire;
     let mut entered = false;
     match s.screen {
         Screen::Join => {
@@ -573,7 +589,7 @@ fn advance(
                 right: hit(KeyCode::ArrowRight) || tapped(G::DPadRight),
                 accept,
                 click,
-                pointer: cursor,
+                pointer: touch.point.or(cursor),
                 hotkey: [
                     KeyCode::Digit1,
                     KeyCode::Digit2,
@@ -595,9 +611,9 @@ fn advance(
             }
             let before_teams = s.front.teams;
             let old = s.selected;
-            let action = if !s.front.browser && hit(KeyCode::KeyH) {
+            let action = if !s.front.offline && hit(KeyCode::KeyH) {
                 Action::Host
-            } else if !s.front.browser && hit(KeyCode::KeyJ) {
+            } else if !s.front.offline && hit(KeyCode::KeyJ) {
                 Action::Join
             } else if s.hints {
                 if esc {
@@ -635,7 +651,9 @@ fn advance(
                 }
                 Action::Help => s.hints = true,
                 Action::Save => {
-                    s.status = if s.front.save().is_ok() {
+                    s.status = if s.front.touch {
+                        "Loadout applied to this session.".into()
+                    } else if s.front.save().is_ok() {
                         "Loadout saved for the next session.".into()
                     } else {
                         "Loadout storage unavailable.".into()
@@ -677,7 +695,9 @@ fn advance(
             }
         }
         Screen::Playing => {
-            if esc || (!window.focused && !s.demo && s.frame > 12) {
+            if s.front.touch && g.winner.is_some() && hit(KeyCode::KeyM) {
+                s.leave(g);
+            } else if esc || (!window.focused && !s.demo && s.frame > 12) {
                 s.screen = Screen::Paused;
                 s.held = Input::default();
             } else if g.winner.is_some() && !s.online() && accept {
@@ -695,7 +715,7 @@ fn advance(
     }
     s.frame += 1;
     let live = s.screen == Screen::Playing && !s.demo;
-    let lock = live && g.winner.is_none();
+    let lock = live && g.winner.is_none() && !s.front.touch;
     let desired = if lock {
         CursorGrabMode::Locked
     } else {
@@ -710,18 +730,21 @@ fn advance(
         return;
     }
     if live && !entered {
-        s.yaw -= motion.delta.x * s.sensitivity + analog(GamepadAxis::RightStickX) * dt * 3.5;
+        let look = motion.delta + touch.aim * 2.6;
+        s.yaw -= look.x * s.sensitivity + analog(GamepadAxis::RightStickX) * dt * 3.5;
         let flip = if s.front.invert { -1. } else { 1. };
         s.pitch = (s.pitch
-            + flip
-                * (analog(GamepadAxis::RightStickY) * dt * 2.6 - motion.delta.y * s.sensitivity))
+            + flip * (analog(GamepadAxis::RightStickY) * dt * 2.6 - look.y * s.sensitivity))
             .clamp(-1.48, 1.48);
         let axis = |plus, minus| f32::from(u8::from(held(plus))) - f32::from(u8::from(held(minus)));
         let wish = Quat::from_rotation_y(s.yaw)
             * Vec3::new(
-                axis(KeyCode::KeyD, KeyCode::KeyA) + analog(GamepadAxis::LeftStickX),
+                axis(KeyCode::KeyD, KeyCode::KeyA)
+                    + analog(GamepadAxis::LeftStickX)
+                    + touch.movement.x,
                 0.,
-                axis(KeyCode::KeyS, KeyCode::KeyW) - analog(GamepadAxis::LeftStickY),
+                axis(KeyCode::KeyS, KeyCode::KeyW) - analog(GamepadAxis::LeftStickY)
+                    + touch.movement.y,
             );
         s.held.wish = wish.normalize_or_zero();
         s.held.aim = s.aim();
@@ -737,7 +760,7 @@ fn advance(
             || pushed(G::LeftTrigger);
         s.held.pass |= hit(KeyCode::KeyF) || tapped(G::North);
         s.held.focus = held(KeyCode::KeyZ) || pushed(G::RightThumb);
-        s.held.trigger = mouse.pressed(MouseButton::Left) || pushed(G::RightTrigger2);
+        s.held.trigger = touch.fire || mouse.pressed(MouseButton::Left) || pushed(G::RightTrigger2);
         if let Some(k) = [
             KeyCode::Digit1,
             KeyCode::Digit2,

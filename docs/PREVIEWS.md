@@ -14,10 +14,22 @@ Every desktop job runs the compiled program for 600 simulation ticks before pack
 | Windows | x86-64, ARM64 | Native MSVC build + headless smoke + unsigned ZIP |
 | macOS | Intel, Apple silicon | Native command-line executable with desktop client + smoke + unsigned ZIP |
 | Browser | wasm32-unknown-unknown | Shared rules check + separate experimental WebGPU game build |
-| Android | ARM64 | Shared rules compile check only |
-| iOS | ARM64 device and simulator | Shared rules compile checks only |
+| Android | ARM64 | Shared rules check + experimental unsigned NativeActivity APK |
+| iOS | ARM64 device and simulator | Shared rules checks + experimental unsigned device and simulator .app bundles |
 
-[Portable rules](https://github.com/GlitchSlayed/accelerated/actions/workflows/ports.yml) reports these checks separately so a device port cannot block a desktop preview. The mobile checks are not APKs, IPAs or signed applications. They do not validate the renderer, touch controls or lifecycle. The browser build uses local storage for loadouts. Its offline playlists do not use the native UDP sockets. [Rust's wasm32 notes](https://doc.rust-lang.org/rustc/platform-support/wasm32-unknown-unknown.html) spell out the standard library limits. Do not advertise browser multiplayer from a compile check.
+[Portable rules](https://github.com/GlitchSlayed/accelerated/actions/workflows/ports.yml) reports these checks separately so a device port cannot block a desktop preview. A green rules check alone does not imply a buildable or playable application. The handheld workflow separately links the renderer and packages development builds. The browser build uses local storage for loadouts. Its offline playlists do not use the native UDP sockets. [Rust's wasm32 notes](https://doc.rust-lang.org/rustc/platform-support/wasm32-unknown-unknown.html) spell out the standard library limits. Do not advertise browser multiplayer from a compile check.
+
+## Handheld previews
+
+[Handheld previews](https://github.com/GlitchSlayed/accelerated/actions/workflows/handheld.yml) requests three **unsigned, offline development packages**, separate from the rules checks. Use only a successful upload for the target and commit you want. These are not signed installs or store submissions. No signing keys, certificate profiles or distribution accounts are used. No mobile performance, device compatibility, lifecycle or online play claim is implied.
+
+* Android: ARM64 NativeActivity, Android 9+ and Vulkan 1.1 requested. The build links a shared library with [Bevy’s mobile entry point](https://github.com/bevyengine/bevy/blob/v0.17.3/examples/mobile/src/lib.rs). It checks native exports, ELF alignment, [16 KB APK alignment](https://developer.android.com/guide/practices/page-sizes), the package ID, absent permissions and the embedded library hash. No Java app code or network permission.
+* Apple: separate ARM64 iPhone/iPad and ARM64 simulator builds. [The iOS targets](https://doc.rust-lang.org/rustc/platform-support/apple-ios.html) use the selected Xcode SDK. The job checks the architecture, linked platform, absence of a signature, executable and bundle metadata. Neither bundle is an IPA. The simulator build is not a device build.
+* Both: packages contain the license, dependency notices, commit and SHA-256 checksums alongside the unsigned payload. Touch controls target **landscape**. The mobile render path disables multisampling and disables directional shadows on Android. Equipment is per-session.
+
+To inspect the layout on a desktop, run `cargo run --locked -- --touch`. Use a touchscreen for simultaneous gestures. The capture command `accelerated --touch --court fusebox --capture touch.png --view play` renders the game with the overlay. A desktop capture cannot validate a mobile GPU or OS event path.
+
+Tap a Dispatch row. The arrows adjust roster size or the selected setting, and **Court** switches eligible layouts. In play, drag on the left to run and on the right to look. Hold **Use** to act and drag while holding it to turn. **Grip** holds a tether, **Jump** hops, **Dash** boosts, and **Slide** crouches. In Freight Relay the same pad changes to **Board**, **Brake**, **Boost** and **Service**. **Pause** returns to Dispatch or resumes play.
 
 ## Browser preview
 

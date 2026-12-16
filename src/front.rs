@@ -22,7 +22,8 @@ pub enum Panel {
 }
 #[derive(Default)]
 pub struct Front {
-    pub browser: bool,
+    pub offline: bool,
+    pub touch: bool,
     pub teams: accelerated::format::Teams,
     pub page: usize,
     pub panel: Panel,
@@ -87,13 +88,13 @@ impl Front {
                 rows = [
                     "Quick play".into(),
                     "Playlists".into(),
-                    if self.browser {
+                    if self.offline {
                         "Free Run"
                     } else {
                         "Host a room"
                     }
                     .into(),
-                    if self.browser {
+                    if self.offline {
                         "Controls"
                     } else {
                         "Join a room"
@@ -113,12 +114,21 @@ impl Front {
                 rows[1] = format!("Part       < {} >", self.suit.selected(self.slot).name);
                 rows[2] = format!("Preset     < {} >", ["Kite", "Latch", "Wisp"][self.preview]);
                 rows[3] = format!("Inspect    < {} >", self.rig.title());
-                rows[4] = "Save loadout".into();
+                rows[4] = if self.touch {
+                    "Use for this session"
+                } else {
+                    "Save loadout"
+                }
+                .into();
                 rows[5] = "Back".into();
             }
             Panel::Settings => {
                 let b = |x| if x { "ON" } else { "OFF" };
-                rows[0] = format!("Mouse         < {:.2} >", sensitivity * 1000.);
+                rows[0] = format!(
+                    "{:<14}< {:.2} >",
+                    if self.touch { "Touch aim" } else { "Mouse" },
+                    sensitivity * 1000.
+                );
                 rows[1] = format!("Field of view < {} >", 74 + self.fov_steps * 4);
                 rows[2] = format!("Camera sway   < {} >", b(sway));
                 rows[3] = format!("Invert aim    < {} >", b(self.invert));
@@ -141,7 +151,7 @@ impl Front {
     ) -> Action {
         if n.back {
             if self.panel == Panel::Home {
-                return if self.browser {
+                return if self.offline {
                     Action::Stay
                 } else {
                     Action::Exit
@@ -193,11 +203,11 @@ impl Front {
                     Panel::Playlists,
                     MODES.iter().position(|m| m == mode).unwrap_or(0),
                 ),
-                2 if self.browser => {
+                2 if self.offline => {
                     *mode = Mode::Practice;
                     return Action::Play;
                 }
-                3 if self.browser => return Action::Help,
+                3 if self.offline => return Action::Help,
                 2 => {
                     self.focus(
                         Panel::Host,
@@ -367,7 +377,7 @@ mod web_tests {
     fn offline_dispatch_cannot_open_a_native_room() {
         for row in 0..6 {
             let mut f = Front {
-                browser: true,
+                offline: true,
                 row,
                 ..default()
             };

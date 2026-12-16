@@ -14,6 +14,8 @@ bevy = { version = "=0.17.3", default-features = false, features = ["std", "asyn
 
 [features]
 default = ["desktop"]
+# Native mobile entry points for the renderer library, built separately from desktop.
+handheld = ["desktop", "bevy/android-native-activity"]
 # WebGPU preview: offline playlists, never a native UDP client.
 browser = ["desktop", "bevy/webgpu", "dep:web-sys"]
 desktop = [

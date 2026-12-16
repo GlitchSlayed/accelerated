@@ -1,54 +1,21 @@
 use accelerated::{
     format::{Course, Teams},
-    network::{Client, Invite, PORT, Server},
+    network::{Client, Invite, Server},
     sim::{DT, Match, Mode},
 };
 use std::{
     env, io,
-    net::SocketAddr,
     process::ExitCode,
     sync::atomic::AtomicBool,
     thread,
     time::{Duration, Instant},
 };
 #[cfg(feature = "desktop")]
-mod art;
+mod client;
 #[cfg(feature = "desktop")]
-mod brand;
-#[cfg(feature = "desktop")]
-mod finish;
-#[cfg(feature = "desktop")]
-mod fleet;
-#[cfg(feature = "desktop")]
-mod foundry;
-#[cfg(feature = "desktop")]
-mod front;
-#[cfg(feature = "desktop")]
-mod fusebox;
-#[cfg(feature = "desktop")]
-mod game;
-#[cfg(feature = "desktop")]
-mod geo;
-#[cfg(feature = "desktop")]
-mod horizon;
-#[cfg(feature = "desktop")]
-mod hud;
-#[cfg(feature = "desktop")]
-mod kinetics;
-#[cfg(feature = "desktop")]
-mod pulse;
-#[cfg(feature = "desktop")]
-mod scene;
-#[cfg(feature = "desktop")]
-mod skate;
-#[cfg(feature = "desktop")]
-mod sound;
-#[cfg(feature = "desktop")]
-mod stadium;
-#[cfg(feature = "desktop")]
-mod viaduct;
-#[cfg(feature = "desktop")]
-mod visor;
+pub(crate) use client::*;
+mod options;
+use options::Options;
 
 const HELP: &str = "Accelerated // Orbitbreak
 
@@ -64,6 +31,7 @@ const HELP: &str = "Accelerated // Orbitbreak
 Options:
   --team-size N                          1 to 64 per side (default: 3)
   --court standard|fusebox|ravel          Fusebox: 1-2 break/circuit; Ravel: 4-8 break/slip
+  --touch                                Preview offline touch controls in landscape
   --venue floodwall|stadium                Select local venue artwork
   --mode break|relay|slip|circuit|convoy|free          Free Run is solo only
   --bind IP:PORT                         Default 0.0.0.0:38130 for --host and --server
@@ -71,29 +39,7 @@ Options:
   --view play|crossing|breach|critical|recovery|arena|sky|kit|frame|pulse|swing|cadence|cadence-wide|portrait|lineup|menu|wardrobe|nocturne             Set the capture view
   --frame N                              Show ride 1 through 10 in a Freight Relay capture
   --tick N                               Advance a capture to simulation tick N";
-#[derive(Default)]
-struct Options {
-    teams: Teams,
-    mode: Mode,
-    bind: Option<SocketAddr>,
-    headless: bool,
-    host: bool,
-    join: Option<Invite>,
-    bot: bool,
-    sim: bool,
-    demo: bool,
-    stadium: bool,
-    capture: Option<String>,
-    seconds: Option<u32>,
-    view: String,
-    tick: Option<u32>,
-    frame: Option<u8>,
-}
 impl Options {
-    fn address(&self) -> SocketAddr {
-        self.bind
-            .unwrap_or_else(|| SocketAddr::from(([0, 0, 0, 0], PORT)))
-    }
     fn parse() -> Result<Self, String> {
         let mut opt = Self::default();
         let mut course = Course::Standard;
@@ -136,6 +82,7 @@ impl Options {
                         .and_then(Teams::new)
                         .ok_or("Choose 1 to 64 players per team.")?
                 }
+                "--touch" => opt.touch = true,
                 "--venue" => {
                     opt.stadium = match arg()?.as_str() {
                         "floodwall" => false,
@@ -228,6 +175,9 @@ impl Options {
         {
             return Err("Choose just one of host, join, server, bot, demo, or simulate.".into());
         }
+        if opt.touch && (opt.host || opt.join.is_some() || opt.headless || opt.sim || opt.bot) {
+            return Err("Touch preview is for offline graphical sessions only.".into());
+        }
         if opt.frame.is_some() && (opt.mode != Mode::Convoy || opt.capture.is_none()) {
             return Err("--frame applies only to --mode convoy --capture.".to_owned());
         }
@@ -250,8 +200,8 @@ impl Options {
     }
 }
 fn main() -> ExitCode {
-    if cfg!(target_arch = "wasm32") {
-        // Browser starts on Dispatch. No native sockets or CLI paths.
+    if cfg!(any(target_arch = "wasm32", target_os = "ios")) {
+        // A device host or browser starts on Dispatch, with no CLI arguments.
         return match run(Options::default()) {
             Ok(()) => ExitCode::SUCCESS,
             Err(_) => ExitCode::FAILURE,
