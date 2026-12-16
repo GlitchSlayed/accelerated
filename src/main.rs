@@ -26,13 +26,19 @@ mod game;
 #[cfg(feature = "desktop")]
 mod geo;
 #[cfg(feature = "desktop")]
+mod horizon;
+#[cfg(feature = "desktop")]
 mod hud;
+#[cfg(feature = "desktop")]
+mod kinetics;
 #[cfg(feature = "desktop")]
 mod pulse;
 #[cfg(feature = "desktop")]
 mod scene;
 #[cfg(feature = "desktop")]
 mod sound;
+#[cfg(feature = "desktop")]
+mod stadium;
 #[cfg(feature = "desktop")]
 mod viaduct;
 #[cfg(feature = "desktop")]
@@ -51,10 +57,11 @@ const HELP: &str = "Accelerated // Orbitbreak
 
 Options:
   --team-size N                          1 to 64 per side (default: 3)
+  --venue floodwall|stadium                Select local venue artwork
   --mode break|relay|slip|circuit|free          Free Run is solo only
   --bind IP:PORT                         Default 0.0.0.0:38130 for --host and --server
   --seconds N                            Limit --bot or --simulate duration
-  --view play|breach|critical|recovery|arena|kit|frame|pulse|swing|portrait|lineup|menu|wardrobe|nocturne             Set the capture view
+  --view play|breach|critical|recovery|arena|sky|kit|frame|pulse|swing|cadence|cadence-wide|portrait|lineup|menu|wardrobe|nocturne             Set the capture view
   --tick N                               Advance a capture to simulation tick N";
 #[derive(Default)]
 struct Options {
@@ -67,6 +74,7 @@ struct Options {
     bot: bool,
     sim: bool,
     demo: bool,
+    stadium: bool,
     capture: Option<String>,
     seconds: Option<u32>,
     view: String,
@@ -106,6 +114,13 @@ impl Options {
                         .ok()
                         .and_then(Teams::new)
                         .ok_or("Choose 1 to 64 players per team.")?
+                }
+                "--venue" => {
+                    opt.stadium = match arg()?.as_str() {
+                        "floodwall" => false,
+                        "stadium" => true,
+                        _ => return Err("Choose floodwall or stadium".into()),
+                    }
                 }
                 "--host" => opt.host = true,
                 "--server" => opt.headless = true,
@@ -148,9 +163,12 @@ impl Options {
                             | "critical"
                             | "recovery"
                             | "arena"
+                            | "sky"
                             | "kit"
                             | "pulse"
                             | "swing"
+                            | "cadence"
+                            | "cadence-wide"
                             | "frame"
                             | "portrait"
                             | "lineup"

@@ -30,6 +30,7 @@ pub enum View {
     #[default]
     Play,
     Arena,
+    Sky,
     Kit,
     Portrait,
     Frame,
@@ -57,6 +58,8 @@ pub struct Session {
     pub demo: bool,
     pub view: View,
     pub capture: Option<String>,
+    pub strip: bool,
+    pub stadium: bool,
     pub yaw: f32,
     pub pitch: f32,
     pub roll: f32,
@@ -90,6 +93,8 @@ impl Session {
             demo: false,
             view: View::Play,
             capture: None,
+            strip: false,
+            stadium: false,
             yaw: 0.,
             pitch: 0.,
             roll: 0.,
@@ -110,8 +115,17 @@ impl Session {
             held: Input::default(),
         }
     }
+    pub fn subtick(&self) -> f32 {
+        if self.capture.is_some() {
+            0.
+        } else {
+            self.accumulator.clamp(0., DT)
+        }
+    }
     pub fn capture_size(&self) -> (u32, u32) {
-        if self.lobby() {
+        if self.strip {
+            (960, 540)
+        } else if self.lobby() {
             (1280, 720)
         } else {
             (1920, 1080)
@@ -246,9 +260,9 @@ fn shield_study(view: &str) -> Match {
     game
 }
 
-fn pulse_study() -> Match {
+fn pulse_study(ticks: u32) -> Match {
     let mut game = Match::new(Mode::Break);
-    for t in 0..127 {
+    for t in 0..ticks {
         game.tick_play(Some(Input {
             aim: Vec3::NEG_Z,
             strike: t == 101,
@@ -262,6 +276,7 @@ pub fn run(options: Options) -> io::Result<()> {
     let mut game = Match::with_teams(options.mode, options.teams);
     let mut s = Session::new(options.mode);
     s.front.teams = options.teams;
+    s.stadium = options.stadium;
     if options.capture.is_none() {
         s.front.load();
     }
@@ -292,7 +307,16 @@ pub fn run(options: Options) -> io::Result<()> {
                 "pulse" => View::Pulse,
                 "portrait" => View::Portrait,
                 "lineup" => View::Lineup,
-                "arena" => View::Arena,
+                "arena" => {
+                    if s.stadium && options.capture.is_some() {
+                        s.hud = false;
+                    }
+                    View::Arena
+                }
+                "sky" => {
+                    s.hud = false;
+                    View::Sky
+                }
                 _ => View::Play,
             };
             if s.view == View::Lineup {
@@ -303,8 +327,21 @@ pub fn run(options: Options) -> io::Result<()> {
                     .tick
                     .unwrap_or(if s.view == View::Play { 97 } else { 134 });
                 if !s.view.studio() {
-                    if options.view == "swing" {
-                        game = pulse_study();
+                    if matches!(options.view.as_str(), "cadence" | "cadence-wide") {
+                        if options.view == "cadence-wide" {
+                            s.front.fov_steps = 5;
+                            s.fov = 94_f32.to_radians();
+                        }
+                        s.strip = true;
+                        if let Some(dir) = &options.capture {
+                            std::fs::create_dir(dir)?;
+                        }
+                        game = pulse_study(75);
+                    } else if options.view == "swing" {
+                        game =
+                            pulse_study(options.tick.unwrap_or(
+                                102 + u32::from(accelerated::circuit::PULSE_CONTACT_TICKS),
+                            ));
                     } else if matches!(options.view.as_str(), "breach" | "critical" | "recovery") {
                         game = shield_study(&options.view);
                     } else {
@@ -355,6 +392,7 @@ pub fn run(options: Options) -> io::Result<()> {
     } else {
         app.add_plugins(plugins);
     }
+    crate::horizon::install(&mut app);
     app.insert_resource(s)
         .insert_resource(game)
         .insert_resource(ClearColor(Color::srgb(0.024, 0.051, 0.089)))
@@ -363,6 +401,7 @@ pub fn run(options: Options) -> io::Result<()> {
             Update,
             (
                 advance.run_if(interactive),
+                strip_step,
                 scene::refresh_kit,
                 scene::sync,
                 hud::sync,
@@ -686,6 +725,27 @@ fn advance(
     }
 }
 
+const STRIP_FRAMES: u32 = 72;
+pub const STRIP_JUMP: u32 = 2;
+fn strip_step(mut session: ResMut<Session>, mut game: ResMut<Match>, mut frame: Local<u32>) {
+    if !session.strip {
+        return;
+    }
+    *frame += 1;
+    if !(10..9 + STRIP_FRAMES).contains(&*frame) {
+        return;
+    }
+    for _ in 0..STRIP_JUMP {
+        let strike = game.tick == 101;
+        game.tick_play(Some(Input {
+            aim: Vec3::NEG_Z,
+            strike,
+            ..default()
+        }));
+    }
+    session.elapsed = game.tick as f32 * DT;
+}
+
 fn capture(
     mut commands: Commands,
     session: Res<Session>,
@@ -697,11 +757,17 @@ fn capture(
 ) {
     *frame += 1;
     if let Some(path) = &session.capture {
-        if *frame == 9 {
+        let count = if session.strip { STRIP_FRAMES } else { 1 };
+        if (9..9 + count).contains(&*frame) {
+            let file = if session.strip {
+                format!("{path}/{:03}.png", *frame - 9)
+            } else {
+                path.clone()
+            };
             commands
                 .spawn(Screenshot::image(target.0.clone().expect("capture target")))
-                .observe(save_to_disk(path.clone()));
-        } else if *frame > 11 && active.is_empty() {
+                .observe(save_to_disk(file));
+        } else if *frame > 10 + count && active.is_empty() {
             exit.write(AppExit::Success);
         }
     } else if keys.just_pressed(KeyCode::F9) {
@@ -720,10 +786,20 @@ fn interactive(session: Res<Session>) -> bool {
 mod tests {
     #[test]
     fn swing_capture_uses_a_live_pulse_animation() {
-        let runner = super::pulse_study().runners[0];
+        let game = super::pulse_study(102 + u32::from(accelerated::circuit::PULSE_CONTACT_TICKS));
+        let runner = game.runners[0];
+        assert!(
+            game.impacts.iter().any(|b| b.side == 0
+                && b.t == 0.
+                && b.radius == accelerated::circuit::PULSE_RADIUS)
+        );
+        assert_eq!(runner.rhythm.wind, 0);
+        assert_eq!(runner.rhythm.sequence, 1);
         assert_eq!(runner.rig, accelerated::sim::Rig::Pulse);
         assert!(
-            (0.05..0.31).contains(&runner.swing),
+            (runner.swing - (accelerated::circuit::PULSE_SWING - accelerated::circuit::PULSE_AT))
+                .abs()
+                < 1e-6,
             "swing: {}",
             runner.swing
         );

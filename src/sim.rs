@@ -518,6 +518,7 @@ impl Match {
         if self.ball.holder == Some(victim) {
             self.eject(victim, self.runners[victim].v * 0.5 + Vec3::Y * 4.);
         }
+        self.runners[victim].cancel_pulse();
         self.runners[victim].shield = 0.;
         self.runners[victim].health = 0.;
         self.runners[victim].down = if self.mode == Mode::Practice {
@@ -535,6 +536,9 @@ impl Match {
         self.score[s] += 1;
         self.stats[i].scores += 1;
         self.countdown = 2.15;
+        for r in &mut self.runners {
+            r.cancel_pulse();
+        }
         self.announce(
             if s == 0 {
                 "TIDE SCORES"
@@ -734,6 +738,9 @@ impl Match {
             self.clock = (self.clock - DT).max(0.);
             if self.clock == 0. {
                 if self.score[0] != self.score[1] {
+                    for r in &mut self.runners {
+                        r.cancel_pulse();
+                    }
                     self.winner = Some(usize::from(self.score[1] > self.score[0]));
                     return;
                 }
@@ -789,12 +796,12 @@ impl Match {
                     self.announce("CORE RELEASED", 0.6);
                 }
             } else if cue {
-                self.play_cue(i);
-            } else if !holding
-                && input.strike
-                && r.strike_cd <= 0.
-                && matches!(r.rig, Rig::Pulse | Rig::Shear)
-            {
+                if r.rig == Rig::Pulse {
+                    self.strike(i)
+                } else {
+                    self.play_cue(i)
+                }
+            } else if !holding && input.strike && r.strike_cd <= 0. && r.rig == Rig::Shear {
                 self.strike(i);
             }
         }
@@ -809,10 +816,14 @@ impl Match {
             .ray(r.mid(), r.aim, reach)
             .map(|(_, p)| p)
             .unwrap_or(r.mid() + r.aim * reach);
-        let radius = if pulse { 3.65 } else { 1.95 };
-        self.runners[i].swing = if pulse { 0.44 } else { 0.28 };
-        self.runners[i].strike_cd = if pulse { 1.02 } else { 0.49 };
+        let radius = if pulse {
+            crate::circuit::PULSE_RADIUS
+        } else {
+            1.95
+        };
         if !pulse {
+            self.runners[i].swing = 0.28;
+            self.runners[i].strike_cd = 0.49;
             self.runners[i].v += r.aim * 8.9;
         } else if r.aim.y < -0.32 {
             self.runners[i].v.y = self.runners[i].v.y.max(10.0);

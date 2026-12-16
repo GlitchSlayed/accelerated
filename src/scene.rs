@@ -33,6 +33,9 @@ pub struct PilotCamera;
 pub enum Part {
     Tile(usize),
     Sky,
+    Lamps,
+    Echo(usize, usize),
+    Board(usize, u8),
     Dome,
     Bay,
     Goal(usize),
@@ -47,6 +50,7 @@ pub enum Part {
     Shock(usize, usize),
     Relay(f32),
     Hand(f32),
+    Palm(f32),
     Equipped(Rig, usize),
     Carried,
 }
@@ -56,6 +60,7 @@ pub fn setup(
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut images: ResMut<Assets<Image>>,
+    mut skies: ResMut<Assets<crate::horizon::Horizon>>,
     s: Res<Session>,
 ) {
     let metal = images.add(crate::finish::brushed());
@@ -82,14 +87,14 @@ pub fn setup(
     });
     commands.insert_resource(AmbientLight {
         color: rgb(0xbddcfa),
-        brightness: 146.,
+        brightness: if s.stadium { 205. } else { 146. },
         ..default()
     });
     commands.insert_resource(DirectionalLightShadowMap { size: 2048 });
     commands.spawn((
         DirectionalLight {
             color: rgb(0xffcf9d),
-            illuminance: 10500.,
+            illuminance: if s.stadium { 5290. } else { 10500. },
             shadows_enabled: true,
             ..default()
         },
@@ -105,7 +110,7 @@ pub fn setup(
     commands.spawn((
         DirectionalLight {
             color: rgb(0xb8eaff),
-            illuminance: 2550.,
+            illuminance: if s.stadium { 5680. } else { 2550. },
             shadows_enabled: false,
             ..default()
         },
@@ -162,17 +167,23 @@ pub fn setup(
     commands.spawn((
         Part::Dome,
         Mesh3d(meshes.add(crate::viaduct::atmosphere())),
-        MeshMaterial3d(materials.add(StandardMaterial {
-            cull_mode: None,
-            fog_enabled: false,
-            unlit: true,
-            ..default()
+        MeshMaterial3d(skies.add(crate::horizon::Horizon {
+            mood: if s.stadium { Vec4::X } else { Vec4::ZERO },
         })),
         NotShadowCaster,
     ));
     commands.spawn((
         Part::Sky,
-        Mesh3d(meshes.add(art::sky().formwork())),
+        Mesh3d(
+            meshes.add(
+                if s.stadium {
+                    crate::stadium::bowl()
+                } else {
+                    art::sky()
+                }
+                .formwork(),
+            ),
+        ),
         MeshMaterial3d(cast.clone()),
         NotShadowCaster,
     ));
@@ -203,7 +214,12 @@ pub fn setup(
             Transform::default(),
             Visibility::Hidden,
         ));
-        if !lit || matches!(kind, Part::Hand(_) | Part::Equipped(_, _) | Part::Carried) {
+        if !lit
+            || matches!(
+                kind,
+                Part::Hand(_) | Part::Palm(_) | Part::Equipped(_, _) | Part::Carried
+            )
+        {
             obj.insert(NotShadowCaster);
         }
     };
@@ -211,9 +227,32 @@ pub fn setup(
     for (i, tile) in accelerated::arena::Arena::new().tiles.iter().enumerate() {
         spawn(
             Part::Tile(i),
-            meshes.add(art::tile(*tile).cast_at(tile.at)),
+            meshes.add(
+                if s.stadium {
+                    crate::stadium::court(*tile)
+                } else {
+                    art::tile(*tile)
+                }
+                .cast_at(tile.at),
+            ),
             true,
         );
+    }
+    if s.stadium {
+        spawn(
+            Part::Lamps,
+            meshes.add(crate::stadium::lamps().finish()),
+            false,
+        );
+        for side in 0..2 {
+            for n in 0..=accelerated::sim::WIN {
+                spawn(
+                    Part::Board(side, n),
+                    meshes.add(crate::stadium::board(side, n).finish()),
+                    false,
+                );
+            }
+        }
     }
     let cable = meshes.add(art::trail().finish());
     let core = meshes.add(art::core().finish());
@@ -225,12 +264,15 @@ pub fn setup(
             meshes.add(art::gauntlet(sign).finish()),
             true,
         );
+        spawn(Part::Palm(sign), meshes.add(art::fist(sign).finish()), true);
         spawn(Part::Relay(sign), meshes.add(art::relay().finish()), false);
     }
     for (side, near) in pulse.near.iter().enumerate() {
+        let echo = meshes.add(crate::pulse::echo(side).finish());
         let shock = meshes.add(art::shock(side).finish());
         let shard = meshes.add(art::shard(side).finish());
         for i in 0..10 {
+            spawn(Part::Echo(i, side), echo.clone(), false);
             spawn(Part::Shock(i, side), shock.clone(), false);
         }
         for i in (side..SHARD_LIMIT).step_by(2) {
@@ -329,7 +371,7 @@ fn viewpoint(s: &mut Session, g: &Match, dt: f32) -> Transform {
         return Transform::from_xyz(0.15, 1.08, -3.17).looking_at(v(0.08, 1.023, 0.), Vec3::Y);
     }
     if s.view == View::Pulse {
-        s.fov = 0.485;
+        s.fov = 0.586;
         return Transform::from_xyz(0., 1.294, -2.48).looking_at(v(0., 1.3, -0.129), Vec3::Y);
     }
     if s.view == View::Frame {
@@ -348,6 +390,16 @@ fn viewpoint(s: &mut Session, g: &Match, dt: f32) -> Transform {
     if s.view == View::Kit {
         s.fov = 0.695;
         return Transform::from_xyz(-0.068, 0.853, -3.18).looking_at(v(0., 1.026, 0.), Vec3::Y);
+    }
+    if s.view == View::Sky {
+        s.fov = 1.035;
+        let at = v(1.5, 4.4, 17.) * g.teams.scale().max(1.);
+        return Transform::from_translation(at).looking_at(at + v(-0.18, 0.418, -1.), Vec3::Y);
+    }
+    if s.view == View::Arena && s.stadium {
+        s.fov = 1.108;
+        return Transform::from_translation(v(14., 22.5, 29.) * g.teams.scale().max(1.))
+            .looking_at(v(-2., 5.5, -4.), Vec3::Y);
     }
     if s.view == View::Arena {
         s.fov = 1.09;
@@ -391,130 +443,19 @@ fn viewpoint(s: &mut Session, g: &Match, dt: f32) -> Transform {
     Transform::from_translation(eye).with_rotation(rot)
 }
 
-/// One root for the held artwork and two hand anchors. The view model is
-/// camera-relative, so its proportions never change a world-space player.
-#[derive(Clone, Copy)]
-struct ViewHands {
-    rig: Rig,
-    swing: f32,
-    focus: f32,
-    kick: f32,
-    sway: f32,
-    carrying: bool,
-    reaching: bool,
-}
-impl ViewHands {
-    fn root(self) -> (Vec3, Quat) {
-        let Self {
-            rig,
-            swing,
-            kick,
-            focus,
-            sway,
-            ..
-        } = self;
-        let drift = v(sway, sway * 0.7, 0.);
-        if rig == Rig::Pulse {
-            return (
-                v(
-                    0.25 - swing * 0.188,
-                    -0.157 - swing * 0.084,
-                    -0.823 - swing * 0.112,
-                ) + drift,
-                Quat::from_euler(
-                    EulerRot::YXZ,
-                    0.174,
-                    -0.221 - swing * 1.23,
-                    -0.83 + swing * 0.47,
-                ),
-            );
-        }
-        if rig.emitter() {
-            return (
-                v(
-                    0.38 - focus * 0.358,
-                    -0.357 + focus * 0.051 + kick * 0.027,
-                    -0.842 + kick * 0.065,
-                ) + drift,
-                Quat::from_euler(
-                    EulerRot::YXZ,
-                    0.19 * (1. - focus),
-                    0.11 + kick * 0.069,
-                    -0.061 * (1. - focus),
-                ),
-            );
-        }
-        (
-            v(
-                0.343 - swing * 0.32,
-                -0.348 + swing * 0.12,
-                -0.825 - swing * 0.19,
-            ) + drift,
-            Quat::from_euler(
-                EulerRot::YXZ,
-                0.13,
-                -0.31 - swing * 0.88,
-                -0.36 + swing * 1.04,
-            ),
-        )
-    }
-    fn pose(self, sign: f32, attachment: bool) -> Transform {
-        let (root, rot) = self.root();
-        let scaled = |p: Vec3, q: Quat, scale: f32| {
-            Transform::from_translation(p * 0.33)
-                .with_rotation(q)
-                .with_scale(Vec3::splat(scale * 0.33))
-        };
-        if attachment {
-            return scaled(root, rot, 1.);
-        }
-        let left = sign < 0.;
-        let (wrist, roll) = if self.carrying {
-            (v(0.213 * sign, -0.313, -0.871), -sign * 0.48)
-        } else if left && self.reaching {
-            (v(-0.319, -0.164, -1.05), 0.38)
-        } else if self.rig == Rig::Pulse {
-            let anchor = if left { -0.252 } else { 0.067 };
-            (
-                root + rot * Vec3::Y * anchor,
-                if left { -0.61 } else { -0.79 },
-            )
-        } else if self.rig.emitter() {
-            (
-                root + rot
-                    * if left {
-                        v(-0.102, 0.038, -0.251)
-                    } else {
-                        v(0., 0.003, 0.)
-                    },
-                if left { -0.64 } else { -0.13 },
-            )
-        } else if left {
-            (v(-0.365, -0.33, -0.789), 0.41)
-        } else {
-            (root, -0.28)
-        };
-        let elbow = if left && self.rig.emitter() {
-            v(-0.689, -0.902, -0.103)
-        } else {
-            v(sign * 0.773, -0.561, -0.169)
-        };
-        let axis = (elbow - wrist).normalize();
-        let rotation = Quat::from_rotation_arc(Vec3::Z, axis) * Quat::from_rotation_z(roll);
-        scaled(wrist, rotation, if left { 1.39 } else { 1.32 })
-    }
-}
-
 type OrbitCamera<'w> = (&'w mut Transform, &'w mut Projection);
 pub fn sync(
     mut s: ResMut<Session>,
     g: Res<Match>,
     time: Res<Time>,
+    mut animation: Local<crate::kinetics::Animator>,
     mut lights: Query<&mut Visibility, (With<Studio>, Without<Part>)>,
     mut cameras: Query<OrbitCamera<'_>, (With<PilotCamera>, Without<Part>)>,
     mut pieces: Query<(&Part, &mut Transform, &mut Visibility), Without<PilotCamera>>,
 ) {
-    let dt = if s.capture.is_some() {
+    let dt = if s.strip {
+        crate::game::STRIP_JUMP as f32 * accelerated::sim::DT
+    } else if s.capture.is_some() {
         1. / 60.
     } else {
         time.delta_secs().min(0.08)
@@ -545,27 +486,33 @@ pub fn sync(
     let hands = !s.lobby() && s.view == View::Play && me.down <= 0. && !s.connecting();
     let t = s.elapsed;
     let poses: [Option<Transform>; ATHLETES] = std::array::from_fn(|i| pose(&g, &s, i));
-    let swing = (me.swing / std::f32::consts::FRAC_1_PI).clamp(0., 1.0);
-    let swing = (swing * std::f32::consts::PI).sin();
-    let sway = if s.smoothing {
-        s.bob.cos() * s.motion * 0.016
-    } else {
-        0.
-    };
-    let kick = me.rhythm.flash as f32 / 9.;
-    let focus = if me.rhythm.focus { 1. } else { 0. };
-    let motion = ViewHands {
-        rig: me.rig,
-        swing,
-        focus,
-        kick,
-        sway,
-        carrying,
-        reaching: me.hook.is_some(),
-    };
+    let motion = animation.sample(&s, me, carrying, hands, dt);
     let grip = |sign: f32, attachment: bool| s.camera * motion.pose(sign, attachment);
     for (part, mut tf, mut vis) in &mut pieces {
         let next = match *part {
+            // A visual response to a replicated burst, never a local hit guess.
+            // Airborne strikes and shattered floors use the free-space shock.
+            Part::Echo(i, side) => g
+                .impacts
+                .get(i)
+                .filter(|b| {
+                    !studio
+                        && b.side == side
+                        && (b.radius - accelerated::circuit::PULSE_RADIUS).abs() < 0.02
+                        && b.t < 0.161
+                })
+                .and_then(|b| {
+                    let (_, floor) = g.arena.ray(b.p + Vec3::Y * 0.25, Vec3::NEG_Y, 2.7)?;
+                    let u = ((b.t + s.subtick()) / 0.161).clamp(0., 1.);
+                    let radius = 1.315 + 1.47 * (1. - (1. - u) * (1. - u));
+                    Some(
+                        Transform::from_translation(floor + Vec3::Y * 0.083).with_scale(v(
+                            radius,
+                            (1. - u) * 1.23,
+                            radius,
+                        )),
+                    )
+                }),
             Part::Dome => (!studio).then(|| {
                 Transform::from_translation(s.camera.translation)
                     .with_scale(Vec3::splat(g.teams.scale().max(1.)))
@@ -576,7 +523,12 @@ pub fn sync(
             Part::Goal(side) => Some(
                 Transform::from_translation(flat(g.gate(1 - side))).with_scale(g.teams.stretch()),
             ),
-            Part::Sky => Some(Transform::from_scale(Vec3::splat(g.teams.scale().max(1.)))),
+            Part::Lamps if studio => None,
+            Part::Board(i, n) => (!studio && g.score[i] == n)
+                .then(|| Transform::from_scale(Vec3::splat(g.teams.scale().max(1.)))),
+            Part::Lamps | Part::Sky => {
+                Some(Transform::from_scale(Vec3::splat(g.teams.scale().max(1.))))
+            }
             Part::Tile(i) => {
                 let tile = g.arena.tiles[i];
                 tile.active().then(|| {
@@ -630,6 +582,20 @@ pub fn sync(
                             * Transform::from_xyz(0.231, 1.103, -0.278)
                                 .with_rotation(Quat::from_euler(EulerRot::YXZ, 0.16, -0.12, -2.41))
                                 .with_scale(Vec3::splat(0.83));
+                    }
+                    if rig == Rig::Pulse {
+                        let (lift, drop) =
+                            crate::kinetics::travel(rig, g.runners[i].swing, s.subtick(), false);
+                        let up = -lift;
+                        return base
+                            * Transform::from_xyz(0.231, 1.103, -0.278)
+                                .with_rotation(Quat::from_euler(
+                                    EulerRot::YXZ,
+                                    -0.12,
+                                    -0.59 + up * 0.473 - 2.21 * drop,
+                                    -0.49 + 0.41 * drop,
+                                ))
+                                .with_scale(crate::pulse::FORM * 0.825);
                     }
                     let a = g.runners[i].swing * 2.8;
                     base * Transform::from_xyz(0.231, 1.103, -0.278)
@@ -717,14 +683,18 @@ pub fn sync(
                 Transform::from_translation(flat(g.relay(sign)) + Vec3::Y * 0.06)
                     .with_rotation(Quat::from_rotation_y(t * 0.71))
             }),
+            Part::Palm(sign) => hands.then(|| s.camera * motion.palm(sign)),
             Part::Hand(sign) => hands.then(|| grip(sign, false)),
             Part::Equipped(Rig::Pulse, 0) if s.view == View::Pulse => {
                 let rot = Quat::from_rotation_z(-0.921)
                     * Quat::from_rotation_y(std::f32::consts::PI + 0.83)
                     * Quat::from_rotation_x(-0.172);
                 Some(
-                    Transform::from_translation(v(0., 1.30, -0.13) - rot * Vec3::Y * 0.341)
-                        .with_rotation(rot),
+                    Transform::from_translation(
+                        v(0., 1.30, -0.13) - rot * Vec3::Y * 0.341 * crate::pulse::FORM.y,
+                    )
+                    .with_rotation(rot)
+                    .with_scale(crate::pulse::FORM),
                 )
             }
             Part::Equipped(rig, side) => {
@@ -834,6 +804,10 @@ pub fn refresh_kit(
                         crate::finish::distant_leg(team(i), sign, suit)
                     }
                 }
+                Part::Palm(_) if i == s.local => {
+                    mat.0 = cuff.clone().expect("local glove liner");
+                    continue;
+                }
                 Part::Hand(sign) if i == s.local => art::glove(sign, team(i), suit),
                 _ => continue,
             };
@@ -846,76 +820,4 @@ pub fn refresh_kit(
         }
     }
     *last_local = Some(s.local);
-}
-
-#[cfg(test)]
-mod view_tests {
-    use super::*;
-
-    fn sample(rig: Rig, x: f32) -> ViewHands {
-        ViewHands {
-            rig,
-            swing: x,
-            focus: 0.,
-            kick: 0.,
-            sway: (x - 0.5) * 0.032,
-            carrying: false,
-            reaching: false,
-        }
-    }
-
-    fn check_hands(motion: ViewHands, left: Vec3, right: Vec3) {
-        let held = motion.pose(1., true);
-        for (sign, contact) in [(-1., left), (1., right)] {
-            let hand = motion.pose(sign, false);
-            let expected = held.transform_point(contact);
-            assert!(
-                hand.translation.distance(expected) < 1e-5,
-                "hand detached on {:?}",
-                motion.rig
-            );
-            let cuff = hand.transform_point(v(0., -0.106, 0.27));
-            assert!(cuff.y < expected.y && cuff.z > expected.z);
-            // The base of the sleeve should leave through the screen edge or
-            // lie behind the near plane, never terminate in midair.
-            let [h, rx, rz, dz] = art::SLEEVE_END;
-            let rot = Quat::from_rotation_x(art::SLEEVE_ROT);
-            // Check all corners of the bound, not just the center line.
-            for x in [-rx, rx] {
-                for z in [dz - rz, dz + rz] {
-                    let tail = hand.transform_point(rot * v(x, h, z));
-                    let edge = (98_f32.to_radians() * 0.5 + 0.165 * 0.5).tan();
-                    assert!(
-                        tail.y < edge * tail.z || tail.z > -0.032,
-                        "visible sleeve end: {tail:?} / {:?} side {sign} focus {} kick {}",
-                        motion.rig,
-                        motion.focus,
-                        motion.kick
-                    );
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn both_grips_follow_the_same_transform_across_the_whole_arc() {
-        for i in 0..=32 {
-            let m = sample(Rig::Pulse, i as f32 / 32.);
-            check_hands(m, v(0., -0.252, 0.), v(0., 0.067, 0.));
-        }
-    }
-
-    #[test]
-    fn view_hands_follow_the_emitter_in_and_out_of_focus() {
-        for focus in [0., 1.] {
-            for kick in [0., 0.5, 1.] {
-                let m = ViewHands {
-                    focus,
-                    kick,
-                    ..sample(Rig::Glint, kick)
-                };
-                check_hands(m, v(-0.102, 0.038, -0.251), v(0., 0.003, 0.));
-            }
-        }
-    }
 }

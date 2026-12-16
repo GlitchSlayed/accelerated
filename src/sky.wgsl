@@ -1,0 +1,93 @@
+// Floodwall's storm break and the Ravel stadium's blue hour.
+// Directional shading avoids a seam through the sky at the back of the dome.
+#import bevy_pbr::forward_io::VertexOutput
+
+@group(#{MATERIAL_BIND_GROUP}) @binding(0) var<uniform> mood: vec4<f32>;
+
+fn hash2(q:vec2<f32>)->f32 {
+    var p=fract(q.xyx*vec3<f32>(0.11369,0.13787,0.12741));
+    p+=dot(p,p.yzx+vec3<f32>(14.837));
+    return fract((p.x+p.y)*p.z);
+}
+fn field(q:vec2<f32>)->f32 {
+    let i=floor(q);
+    let f=fract(q);
+    let s=f*f*(3.0-2.0*f);
+    let a=mix(hash2(i), hash2(i+vec2<f32>(1.0,0.0)),s.x);
+    let b=mix(hash2(i+vec2<f32>(0.0,1.0)), hash2(i+vec2<f32>(1.0)),s.x);
+    return mix(a,b,s.y);
+}
+fn stream(x:vec2<f32>)->f32 {
+    var p=x;
+    var sum=0.0;
+    var weight=0.523;
+    let twist=mat2x2<f32>(vec2<f32>(1.816,0.958),vec2<f32>(-0.958,1.816));
+    for (var i=0;i<6;i++) {
+        sum+=weight*field(p);
+        p=twist*p+vec2<f32>(12.7,4.93);
+        weight*=0.487;
+    }
+    return sum;
+}
+fn ceiling(d:vec3<f32>)->vec3<f32> {
+    let blue=mood.x;
+    let up=max(d.y,0.0);
+    let sun=normalize(mix(vec3<f32>(-0.382,0.326,-1.0),vec3<f32>(-0.459,0.249,-1.0),blue));
+    let mu=max(dot(d,sun),0.0);
+    let mist=exp(-up*4.06);
+    let air=mix(vec3<f32>(0.023,0.087,0.184),vec3<f32>(0.0042,0.012,0.047),blue);
+    let warm=mix(vec3<f32>(1.19,0.509,0.228),vec3<f32>(0.627,0.218,0.181),blue);
+    let frost=mix(vec3<f32>(0.5,0.75,1.0),vec3<f32>(0.391,0.753,1.098),blue);
+    let dusk=mix(vec3<f32>(0.57,0.596,0.642), vec3<f32>(0.152,0.189,0.301),blue);
+    var col=mix(air,dusk,mist);
+    let star=d.xz/(abs(d.y)+0.09)*337.0;
+    let grain=hash2(floor(star));
+    let dust=(1.0-smoothstep(0.052,0.32,length(fract(star)-0.5)))*step(0.991,grain);
+    col+=frost*dust*(0.08+0.23*blue)*smoothstep(0.22,0.54,up);
+    col+=warm*(0.44*pow(mu,7.0)+0.59*pow(mu,59.0));
+    // A soft gas mantle, with a narrow rim at its grazing angle. Clouds
+    // crossing in front ground its apparent scale in the direction of travel.
+    let orb=normalize(mix(vec3<f32>(-0.076,0.649,-1.0),vec3<f32>(-0.14,0.76,-1.0),blue));
+    let delta=d-orb;
+    let radius=mix(0.215,0.278,blue);
+    let edge=length(delta)/radius;
+    let height=sqrt(max(1.0-edge*edge,0.0));
+    let shade=normalize(delta/radius-orb*height);
+    let curl=stream(shade.xy*3.67);
+    let latitude=dot(shade,normalize(vec3<f32>(0.244,0.86,-0.375)))+0.084*curl;
+    let streak=stream(vec2<f32>(shade.x*6.0,latitude*76.0));
+    let layer=0.493+0.137*sin(latitude*104.0+curl*7.42)+0.39*streak;
+    let angle=max(dot(shade,normalize(vec3<f32>(-0.905,-0.392,0.074))),0.0);
+    let daylight=pow(angle,0.74);
+    let surface=mix(vec3<f32>(0.026,0.072,0.113),vec3<f32>(0.631,0.861,0.938),layer*daylight)+0.42*daylight*daylight*warm;
+    let corona=exp(-abs(edge-1.0)*41.0);
+    col=mix(col,surface, (1.0-smoothstep(0.998,1.003,edge))*0.94);
+    col+=frost*corona*(0.56+daylight*0.41);
+    let axis=normalize(vec3<f32>(0.284,0.862,0.732));
+    let ray=dot(orb,axis)/min(dot(d,axis),-0.0001);
+    let r=length(ray*d-orb)/radius;
+    let plane=(smoothstep(1.16,1.2,r)-smoothstep(2.12,2.18,r))*step(0.22,ray);
+    let band=(0.4+0.39*field(vec2<f32>(r*107.0,5.31)))*(1.0-0.91*(smoothstep(1.47,1.49,r)-smoothstep(1.56,1.58,r)));
+    let occluded=step(1.0,ray)*(1.0-step(1.0,edge));
+    col=mix(col,frost*0.62+0.25*warm,plane*band*(1.0-occluded)*0.76);
+    // Backlit broken cloud deck; the offset sample approximates direct
+    // occlusion while a high veil picks up the sun in ragged gaps.
+    let q=d.xz/(0.18+up)*vec2<f32>(2.24,2.63)+vec2<f32>(2.7,-1.24);
+    let warp=stream(q*0.847);
+    let bank_uv=q+vec2<f32>(warp,warp*0.49);
+    let bed=stream(bank_uv*2.2);
+    let high=stream(q*vec2<f32>(7.94,18.27));
+    let amount=bed*0.69+warp*0.26+high*0.09;
+    let fog=smoothstep(0.441,0.643,amount)*(1.0-smoothstep(0.18,0.58,up)*0.76);
+    let slope=saturate((bed-stream(bank_uv*2.2-vec2<f32>(0.048,0.083)))*3.71+0.46);
+    let deck=mix(air*0.61,frost*(0.164+0.11*(1.0-blue)),slope)
+        +warm*(0.12+0.815*slope)*pow(mu,14.0);
+    col=mix(col,deck,fog*0.96);
+    col+=warm*pow(mu,29.0)*(0.54*pow(1.0-abs(fog-0.47),3.0)+0.042);
+    col+=warm*(0.68*pow(mu,260.0)+4.05*pow(mu,2840.0)+7.28*smoothstep(0.99982,0.9999,mu))*(1.0-fog*0.92);
+    return mix(dusk*0.42,col,smoothstep(-0.052,0.047,d.y));
+}
+@fragment
+fn fragment(in:VertexOutput)->@location(0) vec4<f32>{
+    return vec4<f32>(ceiling(-normalize(in.world_normal)),1.0);
+}

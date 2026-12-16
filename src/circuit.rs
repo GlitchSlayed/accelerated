@@ -3,6 +3,15 @@
 use crate::sim::{Burst, DT, Input, Match, Mode, Rig, Runner, team};
 use bevy::prelude::*;
 
+/// Tick offset from a committed edge. The same fixed-tick clock drives
+/// the server, owner replay and the two rendered poses.
+pub const PULSE_CONTACT_TICKS: u8 = 25;
+pub const PULSE_AT: f32 = PULSE_CONTACT_TICKS as f32 * DT;
+/// Presentation lifetime only. Recovery follows its own clock and no
+/// gameplay checks rely on this countdown.
+pub const PULSE_SWING: f32 = 0.793;
+pub const PULSE_RADIUS: f32 = 3.65;
+
 #[derive(Default, Copy, Clone, Debug)]
 pub struct Rhythm {
     pub heat: u8,
@@ -100,9 +109,20 @@ impl Runner {
             self.rig
         };
         if next != self.rig {
+            // A post-impact change must not feed the Pulse recovery clock
+            // to a different first-person animation.
+            if self.rig == Rig::Pulse || next == Rig::Pulse {
+                self.swing = 0.;
+            }
             self.rig = next;
             self.strike_cd = self.strike_cd.max(0.19);
             self.rhythm.flash = 0;
+        }
+    }
+    pub(crate) fn cancel_pulse(&mut self) {
+        if self.rig == Rig::Pulse && self.rhythm.wind > 0 {
+            self.rhythm.wind = 0;
+            self.swing = 0.;
         }
     }
     /// One trigger edge starts a complete Chorus phrase or a telegraphed sword
@@ -114,7 +134,28 @@ impl Runner {
         if r.flash == 0 {
             r.heat = r.heat.saturating_sub(1);
         }
-        if carrying || !mode.open_kit() || matches!(self.rig, Rig::Pulse | Rig::Shear) {
+        // Reserve the old input-to-input recovery on the initial edge. A
+        // windup can be interrupted by a tag, possession or a round reset.
+        if self.rig == Rig::Pulse {
+            if carrying {
+                self.cancel_pulse();
+                return false;
+            }
+            if r.wind > 0 {
+                r.wind -= 1;
+                if r.wind == 0 {
+                    self.swing = PULSE_SWING - PULSE_AT;
+                    r.sequence = r.sequence.wrapping_add(1);
+                    return true;
+                }
+            } else if input.strike && self.strike_cd <= 0. {
+                r.wind = PULSE_CONTACT_TICKS;
+                self.swing = PULSE_SWING;
+                self.strike_cd = 1.02;
+            }
+            return false;
+        }
+        if carrying || !mode.open_kit() || self.rig == Rig::Shear {
             r.wind = 0;
             r.beats = 0;
             return false;

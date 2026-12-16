@@ -57,3 +57,7 @@ The local client advances trigger rhythm, heat, focus and windup immediately, th
 ## Limits
 
 No matchmaking service, account system, public-server hardening, encryption, automatic NAT traversal, sophisticated congestion control or server rewind for high-latency strikes. A two-machine internet trial remains necessary before making wide-area latency claims. The protocol version in the header must change when a wire layout changes.
+
+**Pulse floor contact.** Use the same build on both ends. A trigger edge starts a 25-tick countdown. The owner predicts the animation and the timing of a self-vault. Unacknowledged commands replay from the server's countdown, not from a new input edge. The host resolves the impulse, possession and damage once, at the expiry tick, using the current arena and runner states. The original trigger-to-trigger cooldown starts on input. A tag, new possession or a round reset interrupts an unfinished slam.
+
+The existing ORB5 windup, swing and burst fields carry the change without increasing the packet size. Between samples remote poses can advance visually; they never authorize contacts. Deck rings come only from received or locally authoritative bursts. A lost snapshot can delay a ring, and only the latest four bursts travel in each snapshot. A missing effect does not undo a host result.

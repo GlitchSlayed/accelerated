@@ -412,8 +412,10 @@ mod tests {
     fn both_teams_have_well_formed_pulse_and_first_person_meshes() {
         for side in 0..2 {
             let head = inspect(&crate::art::gear(accelerated::sim::Rig::Pulse, side));
-            let hands =
-                [-1., 1.].map(|sign| inspect(&crate::art::glove(sign, side, Suit::default())));
+            let hands = [-1., 1.].map(|sign| {
+                inspect(&crate::art::glove(sign, side, Suit::default()))
+                    + inspect(&crate::art::fist(sign))
+            });
             assert_eq!(hands[0], hands[1]);
             let far = inspect(&crate::pulse::distant(side));
             assert!(far * 20 < head);

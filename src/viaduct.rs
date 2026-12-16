@@ -11,68 +11,12 @@ fn grain(i: i32, j: i32) -> f32 {
     let t = (t ^ (t >> 15)).wrapping_mul(0x3c6ef35f);
     ((t ^ (t >> 14)) & 65535) as f32 / 65535.
 }
-fn waves(x: f32, y: f32) -> f32 {
-    let u = x.floor();
-    let v = y.floor();
-    let ease = |a: f32| a * a * (3. - 2. * a);
-    let at = |i, j| grain(u as i32 + i, v as i32 + j);
-    let p = ease(x - u);
-    let q = ease(y - v);
-    (at(0, 0) * (1. - p) + at(1, 0) * p) * (1. - q) + (at(0, 1) * (1. - p) + at(1, 1) * p) * q
-}
-fn light(dir: Vec3) -> Vec3 {
-    if dir.y < 0. {
-        return v(0.31, 0.405, 0.48).lerp(v(0.024, 0.061, 0.118), (-dir.y * 1.4).min(1.));
-    }
-    let elev = dir.y;
-    let haze = (-elev * 3.1).exp();
-    let sky = v(0.016, 0.042, 0.115).lerp(v(0.284, 0.417, 0.516), haze);
-    let sun = v(-0.315, 0.332, -1.).normalize();
-    let flare = dir.dot(sun).max(0.);
-    let mut tint = sky + v(0.89, 0.405, 0.152) * (flare.powi(6) * 0.5 + flare.powi(87) * 0.35);
-    let d = dir.x / (0.21 + elev);
-    let u = dir.z / (0.21 + elev);
-    let mut fog = 0.;
-    for (frequency, amplitude) in [(2.8, 0.49), (6.5, 0.27), (14., 0.158), (26., 0.079)] {
-        fog += waves(d * frequency + 2., u * frequency * 0.46) * amplitude;
-    }
-    // Broken steam banks above the causeway. Several frequencies eat into
-    // the edge of the high layer rather than drawing a single opaque cloud.
-    let fringe = waves(d * 43.2, u * 22.1) * 0.115 + waves(d * 81., u * 37.) * 0.048;
-    let density = ((fog + fringe - 0.498) * 4.25).clamp(0., 1.);
-    let strength = density * (0.4 + 0.56 * haze.sqrt());
-    tint = tint.lerp(
-        v(0.13, 0.18, 0.253) + v(0.72, 0.37, 0.29) * flare.powi(15),
-        strength,
-    );
-    let edge = (1. - (density - 0.55).abs() * 1.85).max(0.);
-    tint += v(0.93, 0.48, 0.21) * edge * flare.powi(24) * 0.24;
-    let moon = v(-0.524, 0.497, -1.).normalize();
-    let delta = dir - moon;
-    let rim = delta.length() / 0.194;
-    if rim < 1. {
-        let normal = delta / 0.194 - moon * (1. - rim * rim).sqrt();
-        let axial = normal.dot(v(0.2, 0.95, 0.161));
-        let bands = (axial * 46. + waves(normal.x * 4., axial * 11.) * 4.).sin();
-        let dust = waves(normal.x * 14., axial * 90.) * 0.17 + bands * 0.042;
-        let warm = (normal.dot(v(0.8, -0.31, 0.07)) + 0.14).max(0.);
-        let high = v(1.22, 0.69, 0.296) * (0.92 + dust);
-        let planet = v(0.017, 0.024, 0.04) + high * warm + v(1.0, 0.48, 0.24) * rim.powi(29) * 0.66;
-        tint = tint.lerp(planet, (1. - haze * 0.78).clamp(0., 1.));
-    }
-    let line = dir.dot(v(0.15, 0.89, 0.34).normalize()).abs();
-    if line < 0.007 && dir.z < 0. && dir.x < 0.19 && dir.x > -0.84 {
-        tint += v(0.39, 0.18, 0.09) * (1. - line / 0.007);
-    }
-    tint + v(1.4, 0.69, 0.32) * (flare.powi(540) * 0.86 + flare.powi(3000) * 4.6)
-}
-/// Direction-based colors avoid texture seams as the player spins. The dome
-/// follows the camera, unlike the distant structural ring.
+// The embedded atmosphere shader shades each visible direction. A coarse
+// interior sphere replaces the old high-density vertex-color sky.
 pub fn atmosphere() -> Mesh {
-    const WIDTH: u32 = 736;
-    const HEIGHT: u32 = 292;
+    const WIDTH: u32 = 96;
+    const HEIGHT: u32 = 48;
     let mut xyz = Vec::new();
-    let mut colors = Vec::new();
     let mut normals = Vec::new();
     let mut indices = Vec::new();
     for j in 0..=HEIGHT {
@@ -81,7 +25,6 @@ pub fn atmosphere() -> Mesh {
             let x = i as f32 / WIDTH as f32 * TAU;
             let d = v(x.sin() * y.cos(), y.sin(), -x.cos() * y.cos());
             xyz.push((d * 245.).to_array());
-            colors.push(light(d).extend(1.).to_array());
             normals.push((-d).to_array());
             if i < WIDTH && j < HEIGHT {
                 let a = j * (WIDTH + 1) + i;
@@ -96,7 +39,6 @@ pub fn atmosphere() -> Mesh {
     )
     .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, xyz)
     .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, normals)
-    .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, colors)
     .with_inserted_indices(Indices::U32(indices))
 }
 
@@ -280,7 +222,7 @@ fn pigment(side: usize) -> u32 {
 }
 
 /// Seven broad stencil strokes for cast panel numbers; no external font.
-fn digit(m: &mut Model, p: Vec3, n: usize, w: f32, ink: u32) {
+pub fn digit(m: &mut Model, p: Vec3, n: usize, w: f32, ink: u32) {
     let glyph = [0x3f, 0x06, 0x5b, 0x4f, 0x66, 0x6d, 0x7d, 0x07, 0x7f, 0x6f][n % 10];
     let seg = [
         (-0.38, 1., 0.38, 1.),

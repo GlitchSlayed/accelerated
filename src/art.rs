@@ -123,102 +123,12 @@ pub fn gear(rig: Rig, side: usize) -> Model {
 }
 
 // Extra sleeve past the crook of the elbow covers the widest sprint view.
-pub const SLEEVE_END: [f32; 4] = [1.224, 0.114, 0.121, 0.453];
+pub const SLEEVE_END: [f32; 4] = [1.82, 0.114, 0.121, 0.64];
 pub const SLEEVE_ROT: f32 = FRAC_PI_2 + 0.193;
 
-pub fn gauntlet(s: f32) -> Model {
-    glove(s, 0, Suit::default())
-}
-pub fn glove(s: f32, side: usize, kit: Suit) -> Model {
+pub fn fist(s: f32) -> Model {
     let mut m = Model::default();
-    let glow = signal(side, kit);
-    let paint = if side == 0 { 0x285d64 } else { 0x78352d };
-    let axes = |x: f32, y: f32, z: f32| v(x * s, y, z);
-    let mut fore = Model::default();
-    fore.loft(
-        Vec3::ZERO,
-        &[
-            [0.036, 0.052, 0.061, 0.],
-            [0.086, 0.064, 0.069, 0.],
-            [0.121, 0.071, 0.076, 0.012],
-            [0.23, 0.089, 0.091, 0.017],
-            [0.345, 0.096, 0.103, 0.031],
-            [0.48, 0.083, 0.094, 0.043],
-            [0.59, 0.081, 0.093, 0.122],
-            [0.68, 0.083, 0.094, 0.221],
-            [0.77, 0.098, 0.106, 0.327],
-            [0.924, 0.116, 0.122, 0.444],
-            SLEEVE_END,
-        ],
-        0.76,
-        0x223037,
-    );
-    m.add(
-        fore,
-        Vec3::ZERO,
-        Quat::from_rotation_x(SLEEVE_ROT),
-        Vec3::ONE,
-    );
-    for i in 0..5 {
-        let z = 0.06 + i as f32 * 0.014;
-        m.arc(
-            v(0., -z * 0.246, z),
-            v(0., -0.29, 1.),
-            0.064 + z * 0.065,
-            0.0073,
-            0.011,
-            [0., TAU],
-            22,
-            if i == 2 { paint } else { 0x363f42 },
-            1.,
-        );
-    }
-    let p = axes;
-    m.plate(
-        &[
-            p(-0.06, 0.046, 0.119),
-            p(0.033, 0.052, 0.102),
-            p(0.073, 0.018, 0.156),
-            p(0.094, -0.038, 0.336),
-            p(0.055, -0.043, 0.381),
-            p(-0.061, -0.022, 0.306),
-        ],
-        v(0., -0.064, 0.),
-        paint,
-    );
-    m.filament(
-        &[
-            p(-0.041, 0.051, 0.127),
-            p(-0.064, 0.031, 0.192),
-            p(-0.062, -0.016, 0.305),
-        ],
-        0.007,
-        trim(kit),
-        1.,
-    );
-    m.filament(
-        &[
-            p(0.043, 0.05, 0.119),
-            p(0.073, 0.013, 0.202),
-            p(0.079, -0.029, 0.316),
-        ],
-        0.011,
-        INK,
-        1.,
-    );
-    for i in 0..5 {
-        let offset = i as f32 * 0.024;
-        let a = p(-0.038, 0.049 - offset * 0.33, 0.136 + offset);
-        let b = p(0.029, 0.046 - offset * 0.33, 0.148 + offset);
-        m.beam(
-            a,
-            b,
-            0.012,
-            0.005,
-            if i < 3 { glow } else { BLACK },
-            if i < 3 { 2.8 } else { 0.9 },
-        );
-    }
+    let p = |x: f32, y, z| v(x * s, y, z);
     m.contour(v(0., 0., 0.009), v(0.121, 0.14, 0.134), 0x1a2227);
     m.plate(
         &[
@@ -380,6 +290,106 @@ pub fn glove(s: f32, side: usize, kit: Suit) -> Model {
         let a = i as f32 * 0.015 - 0.033;
         m.bar(top(-0.031, a), top(-0.032, a + 0.009), 0.0024, 0xada28a);
     }
+
+    m
+}
+
+pub fn gauntlet(s: f32) -> Model {
+    glove(s, 0, Suit::default())
+}
+pub fn glove(s: f32, side: usize, kit: Suit) -> Model {
+    let mut m = Model::default();
+    let glow = signal(side, kit);
+    let paint = if side == 0 { 0x285d64 } else { 0x78352d };
+    let axes = |x: f32, y: f32, z: f32| v(x * s, y, z);
+    let mut fore = Model::default();
+    fore.loft(
+        Vec3::ZERO,
+        &[
+            [0.036, 0.052, 0.061, 0.],
+            [0.086, 0.064, 0.069, 0.],
+            [0.121, 0.071, 0.076, 0.012],
+            [0.23, 0.089, 0.091, 0.017],
+            [0.345, 0.096, 0.103, 0.031],
+            [0.48, 0.083, 0.094, 0.043],
+            [0.59, 0.081, 0.093, 0.122],
+            [0.68, 0.083, 0.094, 0.221],
+            [0.77, 0.098, 0.106, 0.327],
+            [0.924, 0.116, 0.122, 0.444],
+            [1.224, 0.114, 0.121, 0.453],
+            SLEEVE_END,
+        ],
+        0.76,
+        0x223037,
+    );
+    m.add(
+        fore,
+        Vec3::ZERO,
+        Quat::from_rotation_x(SLEEVE_ROT),
+        Vec3::ONE,
+    );
+    for i in 0..5 {
+        let z = 0.06 + i as f32 * 0.014;
+        m.arc(
+            v(0., -z * 0.246, z),
+            v(0., -0.29, 1.),
+            0.064 + z * 0.065,
+            0.0073,
+            0.011,
+            [0., TAU],
+            22,
+            if i == 2 { paint } else { 0x363f42 },
+            1.,
+        );
+    }
+    let p = axes;
+    m.plate(
+        &[
+            p(-0.06, 0.046, 0.119),
+            p(0.033, 0.052, 0.102),
+            p(0.073, 0.018, 0.156),
+            p(0.094, -0.038, 0.336),
+            p(0.055, -0.043, 0.381),
+            p(-0.061, -0.022, 0.306),
+        ],
+        v(0., -0.064, 0.),
+        paint,
+    );
+    m.filament(
+        &[
+            p(-0.041, 0.051, 0.127),
+            p(-0.064, 0.031, 0.192),
+            p(-0.062, -0.016, 0.305),
+        ],
+        0.007,
+        trim(kit),
+        1.,
+    );
+    m.filament(
+        &[
+            p(0.043, 0.05, 0.119),
+            p(0.073, 0.013, 0.202),
+            p(0.079, -0.029, 0.316),
+        ],
+        0.011,
+        INK,
+        1.,
+    );
+    for i in 0..5 {
+        let offset = i as f32 * 0.024;
+        let a = p(-0.038, 0.049 - offset * 0.33, 0.136 + offset);
+        let b = p(0.029, 0.046 - offset * 0.33, 0.148 + offset);
+        m.beam(
+            a,
+            b,
+            0.012,
+            0.005,
+            if i < 3 { glow } else { BLACK },
+            if i < 3 { 2.8 } else { 0.9 },
+        );
+    }
+    // A soft cuff bridges the two rigid pieces as the knuckles turn.
+    m.orb(v(0., -0.011, 0.049), 0.062, 14, 0x222d30, 1.);
     for j in 0..3 {
         let z = 0.244 + j as f32 * 0.03;
         m.arc(

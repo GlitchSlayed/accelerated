@@ -13,6 +13,7 @@ const ASH: u32 = 0x1c2429;
 const LINER: u32 = 0x0f1619;
 const OCHRE: u32 = 0xce8025;
 const CHALK: u32 = 0xd7d3b9;
+pub const FORM: Vec3 = Vec3::new(1.31, 1.193, 1.18);
 const PIVOT: Vec3 = Vec3::new(0., 0.754, -0.03);
 
 fn shell(m: &mut Model, at: Vec3, cuts: &[[f32; 4]], round: f32, paint: u32) {
@@ -475,5 +476,45 @@ pub fn distant(side: usize) -> Model {
         1.8,
     );
     m.add(cast, PIVOT, Quat::from_rotation_z(-FRAC_PI_2), Vec3::ONE);
+    m
+}
+
+/// A broken, concentric after-image. It is raised and culled with the live
+/// presentation clock; it has no gameplay or network representation.
+pub fn echo(side: usize) -> Model {
+    let mut m = Model::default();
+    for k in 0..14 {
+        let a = TAU * k as f32 / 14.;
+        let n = if k % 2 == 0 { 0.94 } else { 1. };
+        m.arc(
+            Vec3::ZERO,
+            Vec3::Y,
+            n,
+            0.053,
+            0.042,
+            [a, a + 0.39],
+            5,
+            accent(side),
+            3.1,
+        );
+        m.arc(
+            Vec3::Y * 0.07,
+            Vec3::Y,
+            0.831,
+            0.023,
+            0.022,
+            [a + 0.065, a + 0.42],
+            5,
+            BONE,
+            2.,
+        );
+        let p = v(a.sin(), 0., a.cos());
+        m.glow(
+            p * 0.94,
+            p * 1.15 + Vec3::Y * (0.12 + 0.117 * (a * 13.).cos()),
+            0.012,
+            accent(side),
+        );
+    }
     m
 }

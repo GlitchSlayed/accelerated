@@ -42,16 +42,13 @@ fn predict(g: &mut Match, slot: usize, i: Input) {
     let has = g.ball.holder == Some(slot);
     let player = &mut g.runners[slot];
     player.step(&g.arena, i, g.mode, has);
-    player.cue(i, g.mode, has);
-    if !has && i.strike && player.strike_cd <= 0. && matches!(player.rig, Rig::Pulse | Rig::Shear) {
-        let pulse = player.rig == Rig::Pulse;
-        player.swing = if pulse { 0.44 } else { 0.28 };
-        player.strike_cd = if pulse { 1.02 } else { 0.49 };
-        if !pulse {
-            player.v += player.aim * 8.9;
-        } else if player.aim.y < -0.32 {
-            player.v.y = player.v.y.max(10.);
-        }
+    let due = player.cue(i, g.mode, has);
+    if due && player.rig == Rig::Pulse && player.aim.y < -0.32 {
+        player.v.y = player.v.y.max(10.);
+    } else if !has && i.strike && player.strike_cd <= 0. && player.rig == Rig::Shear {
+        player.swing = 0.28;
+        player.strike_cd = 0.49;
+        player.v += player.aim * 8.9;
     }
 }
 impl Client {
@@ -299,12 +296,23 @@ impl Client {
         self.alpha = (self.alpha + 1. / SNAP_INTERVAL as f32).min(1.);
         for j in 0..g.count() {
             if j != i {
-                g.runners[j].p = self.start_pose[j].lerp(self.end_pose[j], self.alpha);
+                let p = &mut g.runners[j];
+                p.p = self.start_pose[j].lerp(self.end_pose[j], self.alpha);
+                // Coast a missing pose without simulating anyone else's hit.
+                // The next fresh state corrects both fields, including cancels.
+                if p.rig == Rig::Pulse && p.down <= 0. && g.countdown <= 0. {
+                    p.swing = (p.swing - DT).max(0.);
+                    p.rhythm.wind = p.rhythm.wind.saturating_sub(1);
+                }
             }
         }
         g.ball.pos = self.start_ball.lerp(self.end_ball, self.alpha);
         self.offset *= 0.8;
         g.arena.advance_debris();
+        for b in &mut g.impacts {
+            b.t += DT;
+        }
+        g.impacts.retain(|b| b.t < 0.36);
         for ribbon in &mut g.ribbons {
             ribbon.age += DT;
         }

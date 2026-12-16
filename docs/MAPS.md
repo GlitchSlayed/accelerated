@@ -1,0 +1,187 @@
+# Seven courts
+
+Two environments run in the current build: **Floodwall** and **Ravel**. Both use the same court collision. The Ravel bank and all five other layouts are proposals, not selectable maps. Team counts are design targets. Test criteria are goals, not measurements.
+
+Read the plans from the blue gate toward the orange gate. The gold diamond is the core; the pink crosses show example break points. Solid mint and dashed orange paths trace two skill lines, not exact collision or guaranteed grapple distances. Only Slipstream and Free Run allow slide-hop chains.
+
+## 01 · Floodwall
+
+**Playable base · 3v3 – 4v4 · Orbitbreak  /  Phase Relay**
+
+Show the high catch. Bring it back underneath.
+
+Deckhands staged the first league matches between flood drills. The salt line on each pier still marks the storm that canceled the finals.
+
+![Floodwall: original route diagram](maps/floodwall.svg)
+
+**Shape of play.** One open spine, two wall lanes and four canopy pockets. The core is exposed at center. Carry wide to charge in Relay, or pass to a runner already under the far canopy.
+
+**A  /  High Water.** Wall-run the long rail. Jump across the side pier and hook the far canopy lip. Release above the low block; catch on the way down.
+
+**B  /  Backwash.** Approach under the opposite awning. Dash behind the center block, cut back through the small gap and sell a pass before turning for the gate.
+
+**Defensive read.** Watch the painted crossbars, not the airborne decoy. A defender at the low block can meet either landing, but gives up the middle pass.
+
+**Break points.** Drop a canopy to erase the sling and reveal the runner below. A broken deck tile forces a jump or a switch to the other rail. The remaining lanes are not indestructible.
+
+**Reset.** Live: both teams return to their marked end with the core at center. Broken panels rebuild on a point. Before that, a damaged spawn has a nearby deck fallback.
+
+**Playtest target.** Run 20 paired openings from each end. Median time to first possession should differ by less than 0.25 s. Repeat with a canopy missing; verify the opposite cut remains possible.
+
+**Light and material.** Salt-gray concrete, warm inspection paint, cold rail lights and a low ringed planet.
+
+## 02 · Ravel
+
+**Playable venue  ·  new routes proposed · 4v4 – 8v8 · Orbitbreak  /  Slipstream**
+
+The crowd can see your entire lap. Use that.
+
+After the last elevated train left Switchyard, its empty platforms became a steep spectator bowl. The station clocks now keep score.
+
+![Ravel: original route diagram](maps/ravel.svg)
+
+**Shape of play.** Proposed: a high oval around an open chalk diamond. Two diagonal ramps cut from the bank to a recessed infield. The outside is fast and exposed; the inside is short but must turn.
+
+**A  /  Victory Lap.** Ride the outer bank, wall-jump off the curved return and air-dash to the far chalk corner. Let the carrier draw attention below before asking for the pass.
+
+**B  /  False Start.** In Slipstream, slide-hop down the first ramp. At the crossing, cut across the diamond instead of taking the next bank. Meet a low return pass at the near post.
+
+**Defensive read.** White teeth mark both bank exits. Defenders can step inside either exit, but holding one too early opens the reverse diagonal.
+
+**Break points.** Break a ramp lip to turn the bank transfer into an exposed jump. Keep the flat infield and at least one ramp on each end permanent. The gallery stays outside play.
+
+**Reset.** Offset team tunnels feed the two posts, never the midpoint. After a score, restore both ramps and drop the core on the center mark; deny direct sight between tunnel mouths.
+
+**Playtest target.** Race each full bank against the direct cut. Target a clean lap within 10% of the inside route, with a visible interception window at both exit teeth.
+
+**Light and material.** Blue-hour sky, crisp white field paint, dark green deck, cool floodlights and short coral score strips.
+
+## 03 · Fusebox
+
+**Design · 1v1 – 2v2 · Orbitbreak  /  Closed Circuit**
+
+A figure eight with a decision at the crossing.
+
+Two mail lifts used to trade sacks through a common shaft. Couriers made a sport of beating the second car to the other side.
+
+![Fusebox: original route diagram](maps/fusebox.svg)
+
+**Shape of play.** Two short loops cross at different heights. The upper bridge sees both doors but never the core directly underneath. One-way drops feed two exits, not a trap at the bottom.
+
+**A  /  Dead Letter.** Wall-jump inside the near lift, hook its top beam and let go just before the bridge. Drop through the opening to catch a carrier leaving below.
+
+**B  /  Return Address.** Start beneath the bridge. Run the inner wall into the far loop, air-jump through the open side and reverse the dash for a cutback to the scoring pad.
+
+**Defensive read.** A blue strobe in the shaft outlines anyone above. Hold the far door to stop the drop or chase the looping runner; the central divider blocks a view of both.
+
+**Break points.** Shatter the upper grate to open a drop through the bridge. Low loops and narrow solid side stairs survive. A damaged upper link also costs the defender an observation post.
+
+**Reset.** Start behind opposite shutter backs. The first turn hides each reset. Restore the grate and return the core to the lower crossing before the next faceoff.
+
+**Playtest target.** Complete ten lower-loop recoveries with the grate gone. Require two viable exits from the bottom and no direct sightline from one reset pad to the other.
+
+**Light and material.** A pale slit of winter sky above a deep ink shaft. A yellow mail stripe follows the lower loop; upper steel stays white.
+
+## 04 · Siltglass
+
+**Design · 2v2 – 4v4 · Slipstream  /  Free Run**
+
+A clean landing beats the straightest line.
+
+These settling pans once kept a floating district in drinking water. After evacuation, couriers learned they could outrun the warning chimes on the spillway.
+
+![Siltglass: original route diagram](maps/siltglass.svg)
+
+**Shape of play.** Two shallow S-curves flank a chain of dry basins. A spine of raised baffles hides each next turn. The outer lip is longer but avoids the basin climb.
+
+**A  /  Skimming Stone.** In Slipstream, slide-hop across both pale basin seams. Aim the second landing at the inside bend, then use the dash on the uphill exit, not on entry.
+
+**B  /  Reverse Osmosis.** Wall-run the outside of the baffle. Hook the next lip, hold tangential speed and let go early to swing across the S into the defender’s blind return.
+
+**Defensive read.** The white salt ridges telegraph the next landing. A defender on the dry spine can cut the second hop, but cannot also see a carrier tucked against the outside wall.
+
+**Break points.** Breaking the clear fin removes a wall-run surface while opening a diagonal pass. The coarse dry ledge behind it stays continuous even when both fins are down.
+
+**Reset.** Reset behind the dry lip, with a slow approach and a fast approach available to either team. Put the core on the raised central island, never on a sloping slide.
+
+**Playtest target.** Compare ten clean hop chains with ten grounded runs. Target at least 15% faster clean laps, but confirm a missed jump can recover to the ledge without a forced fall.
+
+**Light and material.** Bleached travertine, lilac glazing, wet black channels and a sunlit storm over the ocean.
+
+## 05 · Lantern Cut
+
+**Design · 6v6 – 12v12 · Phase Relay  /  Orbitbreak**
+
+Take the express or disappear between stations.
+
+Residents hung signal lamps under the halted tram bridges to guide stranded commuters. The league kept the lights and turned both platforms into charge points.
+
+![Lantern Cut: original route diagram](maps/lantern-cut.svg)
+
+**Shape of play.** Two high lines cross a lower passenger concourse at different angles. Each platform has a relay and a single bright exit. The lower hall offers a safer transfer but no charge.
+
+**A  /  Last Tram.** Carry up the north platform, touch the relay and hook the suspended signal over the junction. Release across the open junction to a teammate on the lower ramp.
+
+**B  /  Short Transfer.** Take the sunken hall to the center atrium. Wall-run its east face, jump off the sidewall and cross the final gap to the south platform before the charge runner arrives.
+
+**Defensive read.** Gold lanterns reveal approaching silhouettes on the high lines. Defenders can hold the lit exit to force a pass or stay below to intercept the transfer, never both from one spot.
+
+**Break points.** Drop a signal gantry to lose the fastest swing and open a straight passing window. Stairs at each platform and the concourse remain intact so either relay stays reachable.
+
+**Reset.** Team platforms return runners to one of two recessed stairs. Put the core on the concourse and clear its charge after each score. Reset both gantries together.
+
+**Playtest target.** Take each gantry down in turn. Confirm either relay still has a path from each team and a receiver can see the cross-platform pass for at least 0.5 s.
+
+**Light and material.** Night rain, amber lamp clusters and muted turquoise tile. A moving gap in the storm picks out the high platforms.
+
+## 06 · Bell Throat
+
+**Design · 12v12 – 24v24 · Closed Circuit  /  Phase Relay**
+
+Commit to a ring, then steal a spoke.
+
+Water-cooled archives once ran under this bell-shaped roof. Blackened data fins still hum as air moves through the half-drained reservoir.
+
+![Bell Throat: original route diagram](maps/bell-throat.svg)
+
+**Shape of play.** A wide upper drum surrounds a lower ring. Three alternating ramps descend to a central core platform. Outer relays sit a quarter turn off the scoring axis; every rotation has a visible crossing.
+
+**A  /  Clock Hand.** Wall-run clockwise around the upper rim. Grapple the tall central fin, arc past the second spoke and drop behind the runner defending the far relay.
+
+**B  /  Undertone.** Enter the low ring against traffic. Jump from the submerged stair to a return ramp and dash across the exposed spoke. Send the core back across the drum before the choke.
+
+**Defensive read.** Cutout windows expose anyone leaving the inner ring. A defense that holds the spokes concedes both outer charge pads; guards at the pads give away the central transfer.
+
+**Break points.** Crack a radial bridge to force a longer rotation. Break a hanging fin to erase its grapple line and expose the ring behind it. The lower ring, stair pairs and ramps stay connected.
+
+**Reset.** Offset team vestibules release runners in opposite tangential directions. After a goal, drain all charge, return the core to the central grate and reseal bridges before re-entry.
+
+**Playtest target.** Block each bridge individually. Both sides must retain a grounded path to the core and two exits from the lower ring. Log which spoke players actually choose for 20 possessions.
+
+**Light and material.** Indigo water, copper-clad ribs, white inner-ring lamps and a narrow eclipse through a roof oculus.
+
+## 07 · Perihelion
+
+**Design · 32v32 – 64v64 · Big-team target  /  Phase Relay**
+
+Win the handoff between three smaller fights.
+
+Shielded tram stations once carried workers across the port’s unlit side. The route now sits on the day line, where sunlit cranes throw long shadows into the trench.
+
+![Perihelion: original route diagram](maps/perihelion.svg)
+
+**Shape of play.** Divide the port into two cargo courts and a neutral switchyard. The upper arc has two charge pads and open sightlines. A roofed foot trench feeds three perpendicular exits into the courts.
+
+**A  /  Sun Skipper.** Wall-run the cargo ribs, jump the first exposed seam and hook a crane over the second. Release at the switchyard roof for a short pass to the next squad.
+
+**B  /  Night Freight.** Cut through the trench under the switchyard. Grapple the middle shaft, let go below the roofline, then dash out a side hatch to receive behind the charge escort.
+
+**Defensive read.** Three pale smokestacks identify the transfer hatches from anywhere on the arc. Defenders can rotate by the sheltered inner path but must expose themselves to see the core.
+
+**Break points.** Drop a cargo skybridge to expose a shortcut through the lower court. Permanent foot tunnels and manual stairs retain access. A wide outer road reserves space for a future vehicle playlist.
+
+**Reset.** Stagger safe exits behind port walls, never at the relay pads. A score rebuilds both bridges and resets both teams to their docks. The core returns to the switchyard floor.
+
+**Playtest target.** In staged 32v32, then 64v64 tests, log entry traffic at all three exits, return times and frame/tick budgets. Reject layouts where one exit takes over 60% of 50 carries.
+
+**Light and material.** Oxide red gantries, harsh white sun, blue atmospheric limb, high-contrast amber route markings above a graphite undercroft.

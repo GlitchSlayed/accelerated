@@ -255,3 +255,149 @@ fn two_clients_reconcile_both_layers_from_the_host() {
         }
     }
 }
+
+#[test]
+fn pulse_resolves_once_at_floor_contact_in_every_team_playlist() {
+    use accelerated::circuit::{PULSE_AT, PULSE_CONTACT_TICKS, PULSE_RADIUS, PULSE_SWING};
+    for mode in [Mode::Break, Mode::Relay, Mode::Slipstream, Mode::Circuit] {
+        let mut g = duel(Rig::Pulse);
+        g.mode = mode;
+        tick(&mut g, fire());
+        assert_eq!(g.runners[0].rhythm.wind, PULSE_CONTACT_TICKS);
+        assert_eq!(g.runners[0].swing, PULSE_SWING);
+        for t in 1..PULSE_CONTACT_TICKS {
+            tick(
+                &mut g,
+                Input {
+                    switch: true,
+                    ..default()
+                },
+            );
+            assert_eq!(g.runners[0].rig, Rig::Pulse);
+            assert_eq!(g.runners[0].rhythm.wind, PULSE_CONTACT_TICKS - t);
+            assert_eq!(g.runners[1].shield, 1.);
+            assert!(g.impacts.is_empty());
+            assert_eq!(g.shake, 0.);
+            assert_eq!(g.runners[1].v.z, 0.);
+        }
+        tick(&mut g, Input::default());
+        assert_eq!(g.runners[0].rhythm.wind, 0);
+        assert_eq!(g.runners[0].swing, PULSE_SWING - PULSE_AT);
+        assert!((g.runners[0].strike_cd - (1.02 - PULSE_AT)).abs() < 1e-5);
+        assert_eq!(g.runners[1].shield, 0.25);
+        assert!(g.runners[1].v.z < -10.);
+        assert_eq!(g.impacts.len(), 1);
+        assert_eq!(g.impacts[0].radius, PULSE_RADIUS);
+        assert_eq!(g.impacts[0].t, 0.);
+        for _ in 0..20 {
+            tick(&mut g, fire());
+        }
+        assert_eq!(g.runners[0].rhythm.sequence, 1);
+        assert_eq!(g.impacts.len(), 1);
+    }
+}
+
+#[test]
+fn unfinished_slam_is_canceled_by_tag_possession_or_round_reset() {
+    use accelerated::sim::DT;
+    for cause in 0..3 {
+        let mut g = duel(Rig::Pulse);
+        tick(&mut g, fire());
+        assert!(g.runners[0].rhythm.wind > 0);
+        match cause {
+            0 => g.runners[0].p.y = -10.,
+            1 => g.ball.holder = Some(0),
+            _ => g.countdown = DT,
+        }
+        for _ in 0..34 {
+            tick(&mut g, Input::default());
+            assert_eq!(g.runners[0].rhythm.wind, 0);
+            assert_eq!(g.runners[0].swing, 0.);
+            assert!(g.impacts.is_empty());
+        }
+        assert_eq!(g.runners[1].shield, 1.);
+        assert_eq!(g.runners[0].rhythm.sequence, 0);
+    }
+}
+
+#[test]
+fn two_clients_receive_wind_then_one_authoritative_deck_burst() {
+    use accelerated::circuit::{PULSE_CONTACT_TICKS, PULSE_RADIUS};
+    let mut s = Server::with_teams(
+        "127.0.0.1:0".parse().unwrap(),
+        Mode::Break,
+        Teams::new(1).unwrap(),
+    )
+    .unwrap();
+    let mut a = Client::connect(&s.invite()).unwrap();
+    let mut b = Client::connect(&s.invite()).unwrap();
+    let mut x = Match::new(Mode::Break);
+    let mut y = Match::new(Mode::Break);
+    let mut first = None;
+    let mut seen = [false; 2];
+    let mut got = [false; 2];
+    let mut hit_count = 0;
+    for t in 0..96 {
+        if t == 24 {
+            s.game.runners[0].p = Vec3::new(0., 0.02, 9.);
+            s.game.runners[1].p = Vec3::new(0., 0.02, 6.);
+            s.game.runners[1].guard = 0.;
+        }
+        a.step(&mut x, if t == 32 { fire() } else { Input::default() })
+            .unwrap();
+        b.step(&mut y, Input::default()).unwrap();
+        s.step().unwrap();
+        a.poll(&mut x).unwrap();
+        b.poll(&mut y).unwrap();
+        if s.game.runners[0].rhythm.wind == PULSE_CONTACT_TICKS {
+            first = Some(s.game.tick);
+        }
+        if s.game
+            .impacts
+            .iter()
+            .any(|p| p.t == 0. && p.radius == PULSE_RADIUS)
+        {
+            hit_count += 1;
+            assert_eq!(s.game.tick - first.unwrap(), PULSE_CONTACT_TICKS as u64);
+        }
+        for (j, frame) in [&x, &y].iter().enumerate() {
+            seen[j] |= frame.runners[0].rhythm.wind > 0;
+            if frame
+                .impacts
+                .iter()
+                .any(|b| (b.radius - PULSE_RADIUS).abs() < 0.001)
+            {
+                assert!(seen[j]);
+                assert_eq!(hit_count, 1);
+                assert!((frame.runners[1].shield - 0.25).abs() < 0.003);
+                got[j] = true;
+            }
+        }
+    }
+    assert_eq!(hit_count, 1);
+    assert_eq!(got, [true, true]);
+    assert_eq!(x.runners[0].rhythm.sequence, 1);
+}
+
+#[test]
+fn switching_after_contact_drops_the_old_visual_clock_only() {
+    use accelerated::circuit::PULSE_CONTACT_TICKS;
+    let mut g = duel(Rig::Pulse);
+    tick(&mut g, fire());
+    for _ in 0..PULSE_CONTACT_TICKS {
+        tick(&mut g, Input::default());
+    }
+    assert!(g.runners[0].swing > 0.);
+    let cooldown = g.runners[0].strike_cd;
+    tick(
+        &mut g,
+        Input {
+            switch: true,
+            ..default()
+        },
+    );
+    assert_eq!(g.runners[0].swing, 0.);
+    assert_eq!(g.runners[0].rig, Rig::Shear);
+    assert!((g.runners[0].strike_cd - (cooldown - accelerated::sim::DT)).abs() < 0.00001);
+    assert_eq!(g.impacts.len(), 1);
+}

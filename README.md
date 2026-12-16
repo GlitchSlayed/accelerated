@@ -40,6 +40,14 @@ Select **Quick play** to begin. Tide attacks the orange gate, Ember attacks the 
 
 ![The Dispatch menu, player showcase and party seats rendered by Bevy](docs/media/dispatch.png)
 
+## Two venues, one court
+
+![Ravel, with a live scoreboard, concrete terraces and blue-hour floodlights](docs/media/ravel.png)
+
+**Floodwall** is the industrial court under the rings. **Ravel** surrounds the same playable floor with a stadium, painted lanes and a scoreboard that follows the match. Add `--venue stadium` on your machine to use it, or leave the flag off for Floodwall. The venue changes the art, not the host's layout or rules.
+
+[Seven courts: route diagrams and 14 skill lines](docs/MAPS.md) separates the live layout from six proposed layouts, including a banked oval for Ravel. Try the high canopy catch on Floodwall now. The bank, lower galleries and large port are designs, not selectable routes.
+
 ## Pick a team size
 
 Use **Left / Right** on Dispatch, Playlists or Create Room to cycle 1, 2, 3, 4, 8, 16, 32 or 64 per side. For an exact count, pass `--team-size 11` (or any value from 1 to 64). Free Run stays solo. **Page Up / Down** turns roster and scoreboard pages. The host chooses the size; everyone joining receives it automatically.
@@ -97,7 +105,7 @@ The host owns movement, hits, scoring and the 136-panel arena. Local movement us
 | Shortcuts | 1–5 playlist, H host, J join, F1 help | North for menu help |
 | Adjust | [ and ] sensitivity, F2 sway, F3 HUD, F9 screenshot | Settings menu |
 
-Jump alongside a panel and steer along it to wall-run. Jump again to kick away. Pull toward a high anchor and release before reaching it to swing past. The **Pulse** rig drives a broad impulse; aim down to launch yourself. The **Shear** rig trades that radius for a quick forward cut. Both melee rigs dislodge the core.
+Jump alongside a panel and steer along it to wall-run. Jump again to kick away. Pull toward a high anchor and release before reaching it to swing past. **Pulse** lifts, drops and hits once, 25 simulation ticks (about 208 ms) after the input. Aim down at contact to launch yourself. Getting tagged out, taking possession or resetting the round cancels a pending hit. F2 reduces first-person motion without changing contact timing. The **Shear** rig trades that radius for a quick forward cut. Both melee rigs dislodge the core.
 
 **Read the visor.** In every playlist the cyan bar is a 100-point energy shield. The ten smaller cells below it represent 30 points of health. The shield takes the first contact and only excess damage reaches health. A shield break can strip a carrier but does not automatically tag them out. After 2.4 quiet seconds the shield recovers at 32 points per second. Health returns only on reprint or a fresh round. Zero health or leaving the arena sends you to the printer.
 
@@ -142,9 +150,12 @@ cargo run --locked -- --capture runner.png --view kit
 cargo run --locked -- --capture visor.png --view critical
 cargo run --locked -- --capture bellweather.png --view pulse
 cargo run --locked -- --capture swing.png --view swing
+cargo run --locked -- --capture slam-frames --view cadence
+cargo run --locked -- --venue stadium --capture ravel.png --view arena --tick 103
+cargo run --locked -- --capture sky.png --view sky
 ```
 
-For close-ups, use `--view portrait` or `--view frame`. The `pulse` view isolates Bellweather at the gantry. The `swing` view pauses a scripted Orbitbreak play during a live swing. The `breach`, `critical` and `recovery` views stage short Closed Circuit duels with scripted inputs, not substituted HUD values.
+For close-ups, use `--view portrait` or `--view frame`. The `pulse` view isolates Bellweather at the gantry. The `swing` view pauses a scripted Orbitbreak play at Pulse contact. The `cadence` view writes 72 PNGs to a **new** directory, sampling every second simulation tick (60 frames per second of game time). Use `cadence-wide` for the same take at 94°. These are offscreen captures, not a performance measurement. The `breach`, `critical` and `recovery` views stage short Closed Circuit duels with scripted inputs, not substituted HUD values.
 
 The desktop has been compiled and frames captured offscreen using software Vulkan. Automated tests exercise movement, destruction, scoring, room launch, bad invites, capacity and packet loss. A dedicated local server has been exercised with two separate bot processes and a [128-client loopback workload](docs/NETWORK.md#large-rooms). Wide-area latency, controller hardware and real sound output still need playtesting. The software renderer is not a frame-rate benchmark.
 

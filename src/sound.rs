@@ -14,6 +14,7 @@ pub struct Last {
     holder: Option<usize>,
     hook: bool,
     swing: f32,
+    beat: u8,
     guard: f32,
     burst: f32,
     broken: u32,
@@ -95,6 +96,7 @@ pub fn update(
         holder: g.ball.holder,
         hook: r.hook.is_some(),
         swing: r.swing,
+        beat: r.rhythm.sequence,
         guard: r.shield,
         burst: r.dash_cd,
         broken: g.arena.broken,
@@ -113,7 +115,12 @@ pub fn update(
         Some(1)
     } else if current.guard < last.guard - 0.03 {
         Some(7)
-    } else if current.swing > last.swing + 0.01 {
+    } else if (r.rig == Rig::Pulse
+        && current.swing > 0.
+        && r.rhythm.wind == 0
+        && current.beat != last.beat)
+        || (r.rig != Rig::Pulse && current.swing > last.swing + 0.01)
+    {
         Some(match r.rig {
             Rig::Pulse => 3,
             Rig::Shear => 4,

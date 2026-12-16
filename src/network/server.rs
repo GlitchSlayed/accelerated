@@ -342,3 +342,55 @@ impl Invite {
         out
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{circuit::PULSE_CONTACT_TICKS, sim::Rig};
+    #[test]
+    fn repeated_and_reordered_edges_do_not_replay_a_contact() {
+        let mut p = Peer {
+            address: "127.0.0.1:0".parse().unwrap(),
+            nonce: 1,
+            seen: 0,
+            stamp: 0,
+            ack: 0,
+            last: Input::default(),
+            pending: BTreeMap::new(),
+            idle: 0,
+        };
+        let edge = Sample {
+            seq: 2,
+            input: Input {
+                strike: true,
+                ..Default::default()
+            },
+        };
+        p.accept(vec![
+            edge,
+            Sample {
+                seq: 1,
+                input: Input::default(),
+            },
+            edge,
+        ]);
+        let mut g = Match::with_teams(Mode::Break, Teams::new(1).unwrap());
+        let mut count = 0;
+        for tick in 0..210 {
+            if tick == 3 || tick == 140 {
+                // Even a packet arriving long after cooldown can't rewind ack.
+                p.accept(vec![edge, edge]);
+            }
+            let mut controls = [Some(Input::default()); ATHLETES];
+            controls[0] = Some(p.advance());
+            g.tick_inputs(controls);
+            if g.impacts.iter().any(|b| b.t == 0.) {
+                assert_eq!(tick, 1 + PULSE_CONTACT_TICKS as usize);
+                count += 1;
+            }
+        }
+        assert_eq!(count, 1);
+        assert_eq!(p.ack, 2);
+        assert_eq!(g.runners[0].rig, Rig::Pulse);
+    }
+}
