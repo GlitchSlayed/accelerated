@@ -301,6 +301,7 @@ pub fn run(options: Options) -> io::Result<()> {
     let mut game = Match::with_teams(options.mode, options.teams);
     let mut s = Session::new(options.mode);
     s.front.teams = options.teams;
+    s.front.browser = cfg!(target_arch = "wasm32");
     s.stadium = options.stadium;
     if options.capture.is_none() {
         s.front.load();
@@ -400,6 +401,8 @@ pub fn run(options: Options) -> io::Result<()> {
     let plugins = DefaultPlugins.set(WindowPlugin {
         primary_window: (!offscreen).then(|| Window {
             title: "ACCELERATED   //   Orbitbreak".into(),
+            canvas: cfg!(target_arch = "wasm32").then(|| "#accelerated".to_owned()),
+            fit_canvas_to_parent: cfg!(target_arch = "wasm32"),
             resolution: (1280, 720).into(),
             present_mode: PresentMode::AutoNoVsync,
             ..default()
@@ -429,6 +432,8 @@ pub fn run(options: Options) -> io::Result<()> {
     } else {
         app.add_plugins(plugins);
     }
+    #[cfg(all(feature = "browser", target_arch = "wasm32"))]
+    app.add_systems(Update, browser_ready);
     crate::horizon::install(&mut app);
     app.insert_resource(s)
         .insert_resource(game)
@@ -590,9 +595,9 @@ fn advance(
             }
             let before_teams = s.front.teams;
             let old = s.selected;
-            let action = if hit(KeyCode::KeyH) {
+            let action = if !s.front.browser && hit(KeyCode::KeyH) {
                 Action::Host
-            } else if hit(KeyCode::KeyJ) {
+            } else if !s.front.browser && hit(KeyCode::KeyJ) {
                 Action::Join
             } else if s.hints {
                 if esc {
@@ -628,11 +633,12 @@ fn advance(
                     s.enter(g);
                     entered = true;
                 }
+                Action::Help => s.hints = true,
                 Action::Save => {
                     s.status = if s.front.save().is_ok() {
                         "Loadout saved for the next session.".into()
                     } else {
-                        "Could not write the loadout file.".into()
+                        "Loadout storage unavailable.".into()
                     }
                 }
                 Action::Join => {
@@ -830,11 +836,26 @@ fn capture(
         } else if *frame > 10 + count && active.is_empty() {
             exit.write(AppExit::Success);
         }
-    } else if keys.just_pressed(KeyCode::F9) {
+    } else if !cfg!(target_arch = "wasm32") && keys.just_pressed(KeyCode::F9) {
         let path = format!("orbitbreak-{}.png", *frame);
         commands
             .spawn(Screenshot::primary_window())
             .observe(save_to_disk(path));
+    }
+}
+
+#[cfg(all(feature = "browser", target_arch = "wasm32"))]
+fn browser_ready(mut frames: Local<u8>) {
+    if *frames >= 10 {
+        return;
+    }
+    *frames += 1;
+    if *frames == 10
+        && let Some(canvas) = web_sys::window()
+            .and_then(|w| w.document())
+            .and_then(|d| d.get_element_by_id("accelerated"))
+    {
+        let _ = canvas.set_attribute("data-ready", "true");
     }
 }
 

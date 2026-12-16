@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Accelerated / WebGPU training build</title>
+<style>
+:root{color-scheme:dark;font-family:system-ui,sans-serif;--mint:#89f4e5}
+*{box-sizing:border-box}
+body{margin:0;background:#070c11;color:#e8f1f3;min-height:100dvh;display:grid;align-content:center;justify-items:center}
+section,footer{width:min(100vw,calc((100dvh - 40px) * 16 / 9))}
+section{aspect-ratio:16/9;position:relative;overflow:hidden;background:#0c1720}
+canvas{width:100%;height:100%;display:block;outline:none}
+#gate{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:end;align-items:start;padding:6%;background:linear-gradient(90deg,#07101afb,#0c182398 55%,#13232d18),url('court.png') center/cover}
+#gate[hidden]{display:none}
+p{line-height:1.5;max-width:46ch;margin:.5em 0 1.2em}
+h1{font-size:clamp(1.4rem,6vw,7.2rem);letter-spacing:-.067em;line-height:1.06;margin:.16em 0;font-weight:810;transform:skewX(-8deg)}
+small,button,footer{font:650 clamp(.6rem,1vw,.85rem)/1.25 ui-monospace,monospace;letter-spacing:.09em}
+small{color:var(--mint)}
+button{font-weight:800;padding:1.2em 2em;background:var(--mint);color:#10262c;border:0;cursor:pointer}
+button:focus-visible{outline:3px solid #fff;outline-offset:6px}
+button:disabled{background:#aac1bf}
+footer{display:flex;justify-content:space-between;gap:2ch;align-items:center;min-height:40px;padding:0 12px;color:#99aeba}
+footer a{color:var(--mint)}
+@media(max-height:490px){p{font-size:.78rem;max-width:62ch;margin:.3rem 0 .55rem}#gate{padding:3%}}
+</style>
+</head>
+<body>
+<section aria-label="Game window">
+  <canvas id="accelerated" tabindex="0" aria-label="Accelerated game. Use arrows and Enter on menus, WASD and mouse to play."></canvas>
+  <div id="gate">
+    <small>WEBGPU &nbsp; / &nbsp; OFFLINE PREVIEW</small>
+    <h1>ACCELERATED</h1>
+    <p id="status" role="status">Wall-run the banks or test a new rig against bots. Desktop builds add multiplayer. Use a mouse and keyboard on this build.</p>
+    <button id="launch" type="button">ENTER DISPATCH &nbsp; ↗</button>
+  </div>
+</section>
+<footer><span>OFFLINE &nbsp; / &nbsp; F1 CONTROLS &nbsp; / &nbsp; ESC PAUSE</span><a href="NOTICE.txt" target="_blank" rel="noopener">NOTICES</a></footer>
+<script type="module" src="./launch.js"></script>
+</body>
+</html>

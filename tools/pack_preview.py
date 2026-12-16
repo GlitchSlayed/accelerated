@@ -17,10 +17,12 @@ def digest(path: Path) -> str:
         return h.hexdigest()
 
 
-def third_party(target: str) -> str:
+def third_party(target: str, features: str = "") -> str:
     """Retain upstream notices for the locked dependency graph, not local paths."""
     command = ["cargo", "metadata", "--locked", "--format-version=1",
                "--filter-platform", target]
+    if features:
+        command.extend(["--features", features])
     meta = json.loads(subprocess.check_output(command))
     output = ["Accelerated · upstream dependencies", ""]
     for package in sorted(meta["packages"], key=lambda x: (x["name"], x["version"])):

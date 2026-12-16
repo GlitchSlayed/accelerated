@@ -13,11 +13,23 @@ Every desktop job runs the compiled program for 600 simulation ticks before pack
 | Linux | x86-64, ARM64 | Native desktop build + headless smoke + unsigned ZIP |
 | Windows | x86-64, ARM64 | Native MSVC build + headless smoke + unsigned ZIP |
 | macOS | Intel, Apple silicon | Native command-line executable with desktop client + smoke + unsigned ZIP |
-| Browser | wasm32-unknown-unknown | Shared rules compile check only |
+| Browser | wasm32-unknown-unknown | Shared rules check + separate experimental WebGPU game build |
 | Android | ARM64 | Shared rules compile check only |
 | iOS | ARM64 device and simulator | Shared rules compile checks only |
 
-[Portable rules](https://github.com/GlitchSlayed/accelerated/actions/workflows/ports.yml) reports these checks separately so a device port cannot block a desktop preview. The mobile checks are not APKs, IPAs or signed applications. They do not validate the renderer, touch controls or lifecycle. Browser players need a transport other than raw UDP and a replacement for native file persistence. [Rust's wasm32 notes](https://doc.rust-lang.org/rustc/platform-support/wasm32-unknown-unknown.html) spell out the standard library limits. Do not advertise browser multiplayer from a compile check.
+[Portable rules](https://github.com/GlitchSlayed/accelerated/actions/workflows/ports.yml) reports these checks separately so a device port cannot block a desktop preview. The mobile checks are not APKs, IPAs or signed applications. They do not validate the renderer, touch controls or lifecycle. The browser build uses local storage for loadouts. Its offline playlists do not use the native UDP sockets. [Rust's wasm32 notes](https://doc.rust-lang.org/rustc/platform-support/wasm32-unknown-unknown.html) spell out the standard library limits. Do not advertise browser multiplayer from a compile check.
+
+## Browser preview
+
+[Browser preview](https://github.com/GlitchSlayed/accelerated/actions/workflows/browser.yml) builds the Bevy client for WebGPU. It is an experimental **offline** artifact, not a hosted service. Choose a successful run for your commit. Extract the downloaded artifact and then its inner ZIP into a new folder. From that folder:
+
+```sh
+python3 -m http.server 8000 --bind 127.0.0.1
+```
+
+Visit [localhost](http://127.0.0.1:8000/) in a WebGPU-capable desktop browser and choose **Enter Dispatch**. Do not open the HTML directly from disk. Arrow keys and Enter operate the menu. Mouse and keyboard are recommended. **Free Run** and **Controls** replace the room actions. Loadout saves use storage belonging to this origin. Browser input, audio, adapter compatibility and performance need device testing. Multiplayer remains native only.
+
+The job compiles `--features browser --target wasm32-unknown-unknown`, selects the [wasm-bindgen CLI](https://wasm-bindgen.github.io/wasm-bindgen/reference/cli.html) matching Cargo.lock, generates the JavaScript bindings, validates module structure in Node and verifies every packaged asset by hash. It does not play a match in CI. The [Bevy WebGPU notes](https://github.com/bevyengine/bevy/blob/v0.17.3/examples/README.md#webgl2-and-webgpu) explain why WebGL-only browsers cannot use this artifact.
 
 ## Why this profile?
 

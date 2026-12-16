@@ -1,0 +1,75 @@
+name: Browser preview
+on:
+  push:
+    branches: [main]
+    paths:
+      - "src/**"
+      - "web/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - ".cargo/config.toml"
+      - "tools/pack_web.py"
+      - "tools/pack_preview.py"
+      - ".github/workflows/browser.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: browser-${{ github.ref }}
+  cancel-in-progress: false
+env:
+  CARGO_BUILD_JOBS: "3"
+  CARGO_INCREMENTAL: "1"
+  RUSTUP_TOOLCHAIN: stable
+  TARGET: wasm32-unknown-unknown
+jobs:
+  browser:
+    name: Browser / WebGPU offline
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Install Rust and identify matching bindgen
+        id: rust
+        run: |
+          rustup toolchain install stable --profile minimal --target "$TARGET"
+          echo "version=$(rustc --version | cut -d ' ' -f2)" >> "$GITHUB_OUTPUT"
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import tomllib
+          deps = tomllib.load(open("Cargo.lock","rb"))["package"]
+          [version] = [p["version"] for p in deps if p["name"] == "wasm-bindgen"]
+          print(f"bindings={version}")
+          PY
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/bin/wasm-bindgen
+            target/preview
+            target/wasm32-unknown-unknown/preview
+          key: browser-1-${{ steps.rust.outputs.version }}-${{ hashFiles('Cargo.lock', 'Cargo.toml') }}
+      - name: Compile Bevy and the browser game
+        run: cargo build --locked --profile preview --features browser --target "$TARGET" --bin accelerated
+      - name: Generate and validate the browser module
+        env:
+          BINDGEN: ${{ steps.rust.outputs.bindings }}
+        run: |
+          if ! wasm-bindgen --version 2>/dev/null | grep -Fxq "wasm-bindgen $BINDGEN"; then
+            cargo install wasm-bindgen-cli --locked --version "=$BINDGEN" --force
+          fi
+          wasm-bindgen --target web --no-typescript --out-name accelerated --out-dir target/browser "target/$TARGET/preview/accelerated.wasm"
+          node --input-type=module --check < target/browser/accelerated.js
+          node --input-type=module --check < web/launch.js
+          node -e 'const m=new WebAssembly.Module(require("node:fs").readFileSync("target/browser/accelerated_bg.wasm")); if (!WebAssembly.Module.exports(m).some(e => e.kind==="memory")) throw Error("Missing game memory")'
+          python3 tools/pack_web.py "${{ github.sha }}"
+      - name: Upload unsigned offline artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: accelerated-preview-webgpu-${{ github.sha }}
+          path: dist/web/*
+          retention-days: 5
+          compression-level: 0
+          if-no-files-found: error

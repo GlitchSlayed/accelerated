@@ -601,13 +601,30 @@ pub fn sync(
         let mut y = h.y + pad.y;
         let mut col = h.col;
         use Item::*;
+        let capture_help = if s.front.browser {
+            "Web preview  Offline play only"
+        } else {
+            "F9           Save a screenshot"
+        };
         let value = match h.item {
             Static => None,
-            BayTitle=>Some(format!("{:02}   /   {}",me.ride.frame+1,me.ride.spec().name)),
-            BayRole=>Some(format!("{}    /    {}",me.ride.spec().maker,me.ride.spec().role)),
-            BayStory=>Some(wrap(me.ride.spec().story,37)),
-            Controls if driving => Some("WASD         Steer         SHIFT   Boost\nSPACE        Jump or lift in an air frame\nCTRL / C     Brake on wheels, descend in air\nE / RMB      Hold near a crew vehicle to board, release to leave\n1-0 / Q      Choose a frame when stopped in the home bay\nLMB          Use frame rig, or throw your core\nF            Pass core\nZ            Vesper: relay pulse    Weaver: repair pulse\nTAB / ESC    Scoreboard / pause and room details\nPGUP / PGDN  Turn roster or scoreboard pages\n[ ]          Mouse sensitivity\nF2 / F3      Camera movement / HUD\nF9           Save a screenshot".into()),
-            Controls => Some(        "WASD          Move, steer, run along a wall in the air\nSPACE         Jump, air jump or kick off a wall\nSHIFT         Burst in your movement direction\nRMB / E       Hold to grapple; release to sling\nCTRL / C      Slide. Jump while sliding in Slipstream\nLMB           Strike, or throw a held core\nQ / F         Cycle rig / pass core. 1-6 choose a rig\nZ             Focus in Closed Circuit or Free Run\nTAB / ESC     Scoreboard / pause and room details\nPGUP / PGDN   Turn roster or scoreboard pages\n[ ]           Mouse sensitivity\nF2 / F3       Camera movement / HUD\nF9            Save a screenshot".into()),
+            BayTitle => Some(format!(
+                "{:02}   /   {}",
+                me.ride.frame + 1,
+                me.ride.spec().name
+            )),
+            BayRole => Some(format!(
+                "{}    /    {}",
+                me.ride.spec().maker,
+                me.ride.spec().role
+            )),
+            BayStory => Some(wrap(me.ride.spec().story, 37)),
+            Controls if driving => Some(format!(
+                "WASD         Steer         SHIFT   Boost\nSPACE        Jump or lift in an air frame\nCTRL / C     Brake on wheels, descend in air\nE / RMB      Hold near a crew vehicle to board, release to leave\n1-0 / Q      Choose a frame when stopped in the home bay\nLMB          Use frame rig, or throw your core\nF            Pass core\nZ            Vesper: relay pulse    Weaver: repair pulse\nTAB / ESC    Scoreboard / pause and room details\nPGUP / PGDN  Turn roster or scoreboard pages\n[ ]          Mouse sensitivity\nF2 / F3      Camera movement / HUD\n{capture_help}"
+            )),
+            Controls => Some(format!(
+                "WASD          Move, steer, run along a wall in the air\nSPACE         Jump, air jump or kick off a wall\nSHIFT         Burst in your movement direction\nRMB / E       Hold to grapple; release to sling\nCTRL / C      Slide. Jump while sliding in Slipstream\nLMB           Strike, or throw a held core\nQ / F         Cycle rig / pass core. 1-6 choose a rig\nZ             Focus in Closed Circuit or Free Run\nTAB / ESC     Scoreboard / pause and room details\nPGUP / PGDN   Turn roster or scoreboard pages\n[ ]           Mouse sensitivity\nF2 / F3       Camera movement / HUD\n{capture_help}"
+            )),
             Maker if s.front.row == 3 => Some(format!(
                 "{}   /   {}    RIG {:02} OF 06",
                 s.front.rig.title(),
@@ -727,11 +744,13 @@ Port 38130 is optional."
                     .into()
             } else if waiting {
                 if g.teams.ravel() {
-                    "Ravel  /  high banks and low cut.\nEmpty seats fill with bots at launch.".into()
+                    "Ravel  /  high banks and low cut.\nEmpty seats fill with bots at launch."
+                        .into()
                 } else if g.teams.fusebox() {
                     "Fusebox  /  upper grate and lower loops.\nEmpty seats fill with bots at launch.".into()
                 } else {
-                    "Empty seats fill with bots at launch.\nFriends can join a match in progress.".into()
+                    "Empty seats fill with bots at launch.\nFriends can join a match in progress."
+                        .into()
                 }
             } else if s.front.panel == crate::front::Panel::Kit {
                 "Left / right changes the selected item.
@@ -759,10 +778,17 @@ Settings apply for this session."
                 .into(),
             ),
             Join => Some(
-                if waiting {
+                if s.front.browser && s.front.teams.alternate(s.selected).is_none() {
+                    "WEB  /  OFFLINE       LEFT/RIGHT  SIZE"
+                } else if waiting {
                     "Online  /  Rooms are invite-only"
                 } else if s.front.teams.alternate(s.selected).is_some()
-                    && matches!(s.front.panel, crate::front::Panel::Home | crate::front::Panel::Host | crate::front::Panel::Playlists)
+                    && matches!(
+                        s.front.panel,
+                        crate::front::Panel::Home
+                            | crate::front::Panel::Host
+                            | crate::front::Panel::Playlists
+                    )
                 {
                     if s.front.teams.ravel() {
                         "M / RB   RAVEL        LEFT/RIGHT  SIZE"
@@ -895,7 +921,7 @@ Settings apply for this session."
             } else if driving && me.ride.driver.is_some() {
                 "CREW".into()
             } else if driving {
-                format!("PODS   {}/4",4-me.ride.lost.count_ones())
+                format!("PODS   {}/4", 4 - me.ride.lost.count_ones())
             } else if me.wall_running {
                 "WALL RUN".into()
             } else if me.hook.is_some() {

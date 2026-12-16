@@ -14,6 +14,8 @@ bevy = { version = "=0.17.3", default-features = false, features = ["std", "asyn
 
 [features]
 default = ["desktop"]
+# WebGPU preview: offline playlists, never a native UDP client.
+browser = ["desktop", "bevy/webgpu", "dep:web-sys"]
 desktop = [
     "bevy/bevy_asset",
     "bevy/bevy_audio",
@@ -66,6 +68,7 @@ opt-level = 2
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 getrandom = { version = "0.3.3", features = ["wasm_js"] }
+web-sys = { version = "0.3.81", features = ["Window", "Storage", "Document", "Element"], optional = true }
 
 # Select an Android entry point even when checking the shared rules without the renderer.
 [target.'cfg(target_os = "android")'.dependencies]

@@ -250,6 +250,13 @@ impl Options {
     }
 }
 fn main() -> ExitCode {
+    if cfg!(target_arch = "wasm32") {
+        // Browser starts on Dispatch. No native sockets or CLI paths.
+        return match run(Options::default()) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(_) => ExitCode::FAILURE,
+        };
+    }
     if env::args().any(|s| s == "--help" || s == "-h") {
         println!("{HELP}");
         return ExitCode::SUCCESS;

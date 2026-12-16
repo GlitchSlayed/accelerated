@@ -22,6 +22,7 @@ pub enum Panel {
 }
 #[derive(Default)]
 pub struct Front {
+    pub browser: bool,
     pub teams: accelerated::format::Teams,
     pub page: usize,
     pub panel: Panel,
@@ -44,6 +45,7 @@ pub enum Action {
     Host,
     Join,
     Save,
+    Help,
     Exit,
 }
 #[derive(Default)]
@@ -85,8 +87,18 @@ impl Front {
                 rows = [
                     "Quick play".into(),
                     "Playlists".into(),
-                    "Host a room".into(),
-                    "Join a room".into(),
+                    if self.browser {
+                        "Free Run"
+                    } else {
+                        "Host a room"
+                    }
+                    .into(),
+                    if self.browser {
+                        "Controls"
+                    } else {
+                        "Join a room"
+                    }
+                    .into(),
                     "Equipment".into(),
                     "Settings".into(),
                 ]
@@ -129,7 +141,11 @@ impl Front {
     ) -> Action {
         if n.back {
             if self.panel == Panel::Home {
-                return Action::Exit;
+                return if self.browser {
+                    Action::Stay
+                } else {
+                    Action::Exit
+                };
             }
             let index = match self.panel {
                 Panel::Playlists => 1,
@@ -177,6 +193,11 @@ impl Front {
                     Panel::Playlists,
                     MODES.iter().position(|m| m == mode).unwrap_or(0),
                 ),
+                2 if self.browser => {
+                    *mode = Mode::Practice;
+                    return Action::Play;
+                }
+                3 if self.browser => return Action::Help,
                 2 => {
                     self.focus(
                         Panel::Host,
@@ -233,6 +254,14 @@ impl Front {
 const PROFILE: &str = "accelerated-loadout.txt";
 impl Front {
     pub fn load(&mut self) {
+        #[cfg(all(target_arch = "wasm32", feature = "browser"))]
+        let Ok(Some(data)) = Self::storage().and_then(|s| {
+            s.get_item(PROFILE)
+                .map_err(|_| std::io::Error::other("Reading browser storage failed"))
+        }) else {
+            return;
+        };
+        #[cfg(not(all(target_arch = "wasm32", feature = "browser")))]
         let Ok(data) = std::fs::read_to_string(PROFILE) else {
             return;
         };
@@ -251,6 +280,19 @@ impl Front {
     fn encode(&self) -> String {
         format!("ACCELERATED-01:{:06x}", self.suit.pack())
     }
+    #[cfg(all(target_arch = "wasm32", feature = "browser"))]
+    fn storage() -> std::io::Result<web_sys::Storage> {
+        web_sys::window()
+            .and_then(|w| w.local_storage().ok().flatten())
+            .ok_or_else(|| std::io::Error::other("No local storage"))
+    }
+    #[cfg(all(target_arch = "wasm32", feature = "browser"))]
+    pub fn save(&self) -> std::io::Result<()> {
+        Self::storage()?
+            .set_item(PROFILE, &self.encode())
+            .map_err(|_| std::io::Error::other("Saving browser loadout failed"))
+    }
+    #[cfg(not(all(target_arch = "wasm32", feature = "browser")))]
     pub fn save(&self) -> std::io::Result<()> {
         use std::io::{self, Write};
         if let Ok(meta) = std::fs::symlink_metadata(PROFILE)
@@ -316,5 +358,38 @@ mod tests {
             ),
             Action::Save
         );
+    }
+}
+#[cfg(test)]
+mod web_tests {
+    use super::*;
+    #[test]
+    fn offline_dispatch_cannot_open_a_native_room() {
+        for row in 0..6 {
+            let mut f = Front {
+                browser: true,
+                row,
+                ..default()
+            };
+            let mut selected = Mode::Break;
+            let act = f.navigate(
+                Nav {
+                    accept: true,
+                    ..default()
+                },
+                &mut selected,
+                &mut 0.003,
+                &mut true,
+            );
+            assert!(!matches!(act, Action::Join | Action::Host));
+            assert_ne!(f.panel, Panel::Host);
+            if row == 2 {
+                assert_eq!(selected, Mode::Practice);
+                assert_eq!(act, Action::Play);
+            }
+            if row == 3 {
+                assert_eq!(act, Action::Help);
+            }
+        }
     }
 }
