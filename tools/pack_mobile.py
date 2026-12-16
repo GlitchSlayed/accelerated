@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import plistlib
 import re
+import struct
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
@@ -41,12 +42,44 @@ def android(root: Path, tools: Path, temp: Path) -> Path:
     return path
 
 
+def validate_macho(stream, target: str) -> None:
+    """Require a thin ARM64 executable explicitly linked for this Apple platform."""
+    # mach-o/loader.h: mach_header_64 and the LC_BUILD_VERSION platform field.
+    header = stream.read(32)
+    if len(header) != 32:
+        raise RuntimeError("Missing Mach-O header")
+    magic, cpu, _, kind, count, total, _, _ = struct.unpack("<8I", header)
+    if (magic, cpu, kind) != (0xFEEDFACF, 0x0100000C, 2):
+        raise RuntimeError("Expected an ARM64 Mach-O executable")
+    if not 0 < count <= 4096 or total > 8 * 1024 * 1024:
+        raise RuntimeError("Invalid load command table")
+    commands = stream.read(total)
+    platforms = []
+    pos = 0
+    for _ in range(count):
+        if pos + 8 > len(commands):
+            raise RuntimeError("Truncated load command")
+        command, size = struct.unpack_from("<II", commands, pos)
+        if size < 8 or size % 8 or pos + size > len(commands):
+            raise RuntimeError("Invalid load command size")
+        if command == 0x1D:
+            raise RuntimeError("Unexpected code signature")
+        if command == 0x32:
+            if size < 24:
+                raise RuntimeError("Incomplete build version")
+            platforms.append(struct.unpack_from("<I", commands, pos + 8)[0])
+        pos += size
+    if pos != total or platforms != [{IOS: 2, SIMULATOR: 7}[target]]:
+        raise RuntimeError(f"Wrong Apple platform for {target}: {platforms}")
+
+
 def ios(root: Path, target: str, temp: Path) -> dict[str, Path]:
     app = "Accelerated.app/"
     binary = root / "accelerated"
     with binary.open("rb") as stream:
-        if stream.read(8) != b"\xcf\xfa\xed\xfe\x0c\0\0\x01" or not binary.stat().st_mode & 0o111:
-            raise RuntimeError("Expected an executable ARM64 Mach-O")
+        validate_macho(stream, target)
+    if not binary.stat().st_mode & 0o111:
+        raise RuntimeError("Missing executable bit")
     platform = "iPhoneOS" if target == IOS else "iPhoneSimulator"
     orientations = ["UIInterfaceOrientationLandscapeLeft", "UIInterfaceOrientationLandscapeRight"]
     info = {

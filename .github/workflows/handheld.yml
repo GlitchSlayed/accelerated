@@ -10,6 +10,7 @@ on:
       - ".cargo/config.toml"
       - "tools/pack_preview.py"
       - "tools/pack_mobile.py"
+      - "tools/test_mobile.py"
       - ".github/workflows/handheld.yml"
   workflow_dispatch:
 permissions:
@@ -85,9 +86,8 @@ jobs:
           export RUSTFLAGS="-C link-arg=-Wl,-no_adhoc_codesign"
           cargo build --locked --profile preview --target "$TARGET" --bin accelerated
           bin="target/$TARGET/preview/accelerated"
-          xcrun lipo -verify_arch arm64 "$bin"
-          xcrun vtool -show-build "$bin" > target/macho.txt
-          if [ "$SDK" = "iphoneos" ]; then grep -Eq 'platform +IOS$' target/macho.txt; else grep -Eq 'platform +IOSSIMULATOR$' target/macho.txt; fi
+          python3 tools/test_mobile.py
+          # pack_mobile reads the Mach-O CPU, platform and signature load commands.
           if codesign -d "$bin" 2>/dev/null; then echo "Unexpected signature"; exit 1; fi
           python3 tools/pack_mobile.py "$TARGET" "${{ github.sha }}"
       - name: Upload unsigned development artifact only
