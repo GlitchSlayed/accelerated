@@ -1,6 +1,7 @@
 // Floodwall's storm break and the Ravel stadium's blue hour.
 // Directional shading avoids a seam through the sky at the back of the dome.
 #import bevy_pbr::forward_io::VertexOutput
+#import bevy_pbr::mesh_view_bindings::globals
 
 @group(#{MATERIAL_BIND_GROUP}) @binding(0) var<uniform> mood: vec4<f32>;
 
@@ -56,7 +57,32 @@ fn salt_sky(d:vec3<f32>)->vec3<f32> {
     return mix(sea,col,smoothstep(-0.063,0.05,d.y));
 }
 
+// The electric blue gap drifts behind a lower ceiling of rain. No
+// screen-space drops: the opening stays anchored to the transit cut.
+fn cut_sky(d:vec3<f32>)->vec3<f32>{
+    let up=max(d.y,0.0);
+    let q=d.xz/(up+0.17);
+    let drift=globals.time*0.011;
+    let low=stream(q*vec2<f32>(1.1,2.35)+vec2<f32>(drift*1.96,4.37));
+    let high=stream(q*vec2<f32>(1.98,3.52)+vec2<f32>(drift*0.61,low));
+    let fringe=stream(q*vec2<f32>(6.0,14.0)+vec2<f32>(drift*2.54,12.3));
+    let layer=low*0.49+high*0.41+fringe*0.1;
+    let rim=pow(saturate(dot(d,normalize(vec3<f32>(-0.46,0.64,-1.0)))),10.);
+    let edge=layer-0.117*rim;
+    let pocket=1.0-smoothstep(0.33,0.521,edge);
+    let glow=exp(-28.0*abs(edge-0.434));
+    let blue=vec3<f32>(0.11,0.59,0.93);
+    let brass=vec3<f32>(0.61,0.19,0.063);
+    let tint=mix(brass,blue,0.5+0.5*sin(d.x*7.6+d.z*2.4));
+    let veil=exp(-4.4*up);
+    let rain=stream(vec2<f32>(d.x*11.4+up*3.2,d.z*11.4+drift*0.7));
+    let cloud=vec3<f32>(0.009,0.014,0.035)+vec3<f32>(0.037,0.063,0.084)*(1.0-low);
+    let col=cloud+blue*(0.065+0.31*rim)*pocket+blue*(0.13+0.7*rim)*glow+veil*(0.32+0.47*rain)*tint;
+    return mix(vec3<f32>(0.023,0.038,0.062),col,smoothstep(-0.067,0.06,d.y));
+}
+
 fn ceiling(d:vec3<f32>)->vec3<f32> {
+    if mood.x < -0.5 {return cut_sky(d);}
     if mood.z>0.5 { return salt_sky(d); }
     let blue=mood.x;
     let port=mood.y;

@@ -495,6 +495,10 @@ impl Match {
         let mut p = relay_for(x) * self.field().stretch();
         if let Some(id) = self.arena.dock(x) {
             let t = self.arena.tiles[id];
+            if self.teams.lantern() {
+                p.x = t.at.x;
+                p.z = t.at.z;
+            }
             if t.active() {
                 p.y += t.at.y + t.half.y;
             }
@@ -729,6 +733,71 @@ impl Match {
                 destination = v(side_sign * 5.6, attack(side) * 13.35);
             }
         }
+        if self.teams.lantern() {
+            let k = self.teams.scale();
+            let here = r.p / k;
+            let sign = if here.x.abs() < 0.4 {
+                attack(side)
+            } else {
+                here.x.signum()
+            };
+            let x = here.x * sign;
+            let z = here.z * sign;
+            let v = |x: f32, z: f32| Vec3::new(sign * x * k, 1., sign * z * k);
+
+            // Two points pressure the concourse. The remaining pairs take
+            // opposite gates onto the high line instead of sending the whole
+            // roster through one doorway and into an unclaimed core.
+            if rank >= 2 && !has && self.ball.holder.is_none() && self.ball.pos.z.abs() < 9. * k {
+                let high = if rank.is_multiple_of(2) {
+                    attack(side)
+                } else {
+                    -attack(side)
+                };
+                let end = -attack(side);
+                if here.z.abs() > 19.3 {
+                    destination = Vec3::new(high * 0.8 * k, 1., end * 18. * k);
+                } else if here.z * end > 10.6 && (here.x - high * 9.8).abs() > 1.8 {
+                    destination = Vec3::new(high * 9.8 * k, 1., end * 19.08 * k);
+                } else {
+                    destination = self.relay(high) + Vec3::Z * end * (rank % 3) as f32 * 1.3;
+                }
+            }
+            // Respect the screened exits instead of driving through a back wall.
+            if z.abs() > 19.3 && x > 2.25 && destination.z * here.z.signum() < 19. * k {
+                destination = v(1.75, z.signum() * 22.);
+            } else if has && self.mode.relay() && self.ball.charged != Some(side) {
+                if r.p.y >= 3.85 || self.relay(sign).y < 2. {
+                    destination = self.relay(sign);
+                } else if x > 6.6 && (z < -8.8 || z > 17.85 || r.p.y > 0.24) {
+                    destination = v(9.8, 4.5);
+                } else if x > 5.9 {
+                    let approach = if z < 4.5 { -11.1 } else { 19.12 };
+                    destination = if !(7.56..=12.02).contains(&x) && (z - approach).abs() > 0.58 {
+                        v(6.42, approach)
+                    } else {
+                        v(9.8, approach)
+                    };
+                } else if x > 1.05 && z > 0.17 && r.p.y > 0.21 {
+                    destination = v(3.18, 8.45);
+                } else if z > 0.65 || x > 5.3 {
+                    destination = v(if x > 5.3 { 5.9 } else { 0.64 }, -0.52);
+                } else if x < 1.8 {
+                    destination = v(3.18, 0.31);
+                } else {
+                    destination = v(3.18, 8.52);
+                }
+            } else if has && z * sign * attack(side) < 18.85 && x > 2.72 {
+                destination = v(1.18, attack(side) * sign * 18.67);
+            } else if !has
+                && rank < 2
+                && z.abs() > 11.1
+                && destination.z * z.signum() * sign < 9. * k
+                && x < 5.8
+            {
+                destination = v(0., 0.);
+            }
+        }
         if self.teams.siltglass() {
             // Keep the short and long lines distinct until the last baffle.
             // A carrier returning through the spillway goes around the lip
@@ -826,7 +895,12 @@ impl Match {
             if to.length() > 2.8 {
                 to -= closing * lead;
             }
-        } else if has && dist < 6. && to.length() > 5. && !self.teams.perihelion() {
+        } else if has
+            && dist < 6.
+            && to.length() > 5.
+            && !self.teams.perihelion()
+            && !self.teams.lantern()
+        {
             to.x += phase.sin().signum() * to.length() * 0.34;
         }
         let drive = self.mode == Mode::Convoy;
@@ -861,7 +935,10 @@ impl Match {
         let dash = r.dash_cd == 0.
             && to.length() > 7.
             && (has || (self.tick + 47 * phase_slot as u64) % 257 == 31);
-        let transfer = self.teams.perihelion() && has && !drive && self.ball.charged == Some(side);
+        let transfer = (self.teams.perihelion() || self.teams.lantern())
+            && has
+            && !drive
+            && self.ball.charged == Some(side);
         let jump =
             jump || (transfer && r.grounded && dist < 7.8 && dist > 3.6 && r.v.length() > 7.);
         let grapple = !transfer
@@ -889,11 +966,17 @@ impl Match {
         };
         // Wide port patrols need time to turn toward an approaching
         // runner. They no longer react to a full 360 degrees every step.
-        let engaged = !self.teams.perihelion()
+        let engaged = !(self.teams.perihelion() || self.teams.lantern())
             || drive
             || (horizontal(rival).dot(horizontal(r.v)) > 0.08
                 && (self.tick + 43 * i as u64) % 91 < 43)
             || (self.tick + 53 * i as u64) % 128 < 14;
+        // Only contest possession inside the concourse. Blind strikes
+        // at a loose core would bounce it out of the atrium before a pickup.
+        let engaged = engaged
+            && (!self.teams.lantern()
+                || self.ball.holder.is_some()
+                || self.ball.pos.distance_squared(r.p) > 81.);
         let tag = r.rig.emitter() && !has && in_arc && self.arena.clear(r.eye(), r.mid() + rival);
         if tag {
             aim = (r.mid() + rival - r.eye() + Vec3::Y * phase.sin() * 0.61).normalize_or_zero();
@@ -902,7 +985,8 @@ impl Match {
         if has
             && (!self.mode.relay() || self.ball.charged == Some(side))
             && self.teams.size() > 3
-            && ((self.mode != Mode::Convoy && !self.teams.perihelion()) || r.shield < 0.28)
+            && ((self.mode != Mode::Convoy && !self.teams.perihelion() && !self.teams.lantern())
+                || r.shield < 0.28)
             && dist < 5.3
             && (self.tick + i as u64).is_multiple_of(7)
         {
@@ -945,6 +1029,7 @@ impl Match {
                     || (dist < 3.5 && engaged && (!drive || in_arc))
                     || (obstacle
                         && !self.teams.perihelion()
+                        && !self.teams.lantern()
                         && r.v.length() < 2.
                         && (!drive || r.ride.frame != 4))),
             ..Default::default()

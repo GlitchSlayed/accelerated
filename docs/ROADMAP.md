@@ -4,7 +4,7 @@ The first courts share one simulation for bot matches, a player-hosted room and 
 
 ## Current slice
 
-- Five host-selectable layouts: Standard, the Fusebox duel bridge, the banked Ravel stadium, the Siltglass settling pans and Perihelion, an experimental 32–64 per side port. Standard can also use the stadium scenery without its bank.
+- Six host-selectable layouts: Standard, the Fusebox duel bridge, the banked Ravel stadium, the Siltglass settling pans, Lantern Cut station and Perihelion, an experimental 32–64 per side port. Standard can also use the stadium scenery without its bank.
 - Five competitive playlists and one solo movement lab. Freight Relay adds ten frames, one passenger on crew frames, modular damage and service on an enlarged court.
 - Twelve independent cosmetic slots with thirty-six original parts, in-game maker histories, local save and visual replication.
 - Single-player bot fill and configurable rooms from one to 64 per side; 128-client loopback measured, WAN play unverified.

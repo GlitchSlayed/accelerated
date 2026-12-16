@@ -23,6 +23,30 @@ pub struct Surfaces {
 }
 #[derive(Component)]
 pub struct Mounted;
+#[derive(Component)]
+pub struct Signal(usize);
+
+pub fn update_signals(
+    session: Res<Session>,
+    game: Res<Match>,
+    mut lamps: Query<(&Signal, &mut Transform, &mut Visibility)>,
+) {
+    for (lamp, mut tf, mut vis) in &mut lamps {
+        let tile = game.arena.tiles[lamp.0];
+        let next = if !session.lobby() && tile.active() {
+            Visibility::Visible
+        } else {
+            Visibility::Hidden
+        };
+        if next != *vis {
+            *vis = next;
+        }
+        let p = tile.at - Vec3::Y * 1.11;
+        if tf.translation != p {
+            tf.translation = p;
+        }
+    }
+}
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub struct Layout {
     course: Course,
@@ -31,6 +55,7 @@ pub struct Layout {
 impl Layout {
     pub fn new(course: Course, stands: bool) -> Self {
         let site = match course {
+            Course::LanternCut => Venue::Station,
             Course::Perihelion => Venue::Perihelion,
             Course::Siltglass => Venue::Siltglass,
             Course::Ravel => Venue::Stadium,
@@ -56,11 +81,13 @@ impl Layout {
             Course::Ravel => (Arena::ravel(), crate::stadium::ravel),
             Course::Fusebox => (Arena::fusebox(), crate::fusebox::tile),
             Course::Perihelion => (Arena::perihelion(), crate::port::tile),
+            Course::LanternCut => (Arena::lantern(), crate::station::tile),
             Course::Siltglass => (Arena::siltglass(), crate::silt::tile),
         }
     }
     fn horizon(self) -> (Model, Vec4) {
         match self.site {
+            Venue::Station => (crate::station::exchange(), Vec4::NEG_X),
             Venue::Floodwall => (art::sky(), Vec4::ZERO),
             Venue::Stadium => (crate::stadium::bowl(), Vec4::X),
             Venue::Siltglass => (crate::silt::coast(), Vec4::Z),
@@ -153,6 +180,26 @@ pub fn mount(
         Visibility::Hidden,
         NotShadowCaster,
     ));
+    if site == Venue::Station {
+        // A hanging signal takes its own pool of amber light with it when
+        // fractured. The player-facing camera never controls lamp visibility.
+        for (id, t) in Arena::lantern().tiles.iter().enumerate() {
+            if t.kind == accelerated::arena::Kind::Canopy && t.at.y > 8. {
+                commands.spawn((
+                    Mounted,
+                    Signal(id),
+                    PointLight {
+                        color: crate::geo::rgb(0xff9e49),
+                        intensity: 75000.,
+                        range: 14.,
+                        radius: 0.64,
+                        ..default()
+                    },
+                    Visibility::Hidden,
+                ));
+            }
+        }
+    }
     if site == Venue::Siltglass {
         commands.spawn((
             Mounted,
@@ -361,6 +408,9 @@ mod tests {
                 ground + sky
             );
         }
+        let (slots, sky, _, _) = row(&mut app, Some(Layout::new(Course::LanternCut, false)));
+        println!("COURT Lantern Cut: packed={}", slots + sky);
+        assert!(slots + sky < 55000000);
         // The previous desktop build created all five tile sets and all
         // four sky sets at start, including one shared Floodwall skyline.
         println!("COURTS all={original} largest={maximum}");

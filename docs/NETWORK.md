@@ -121,3 +121,9 @@ cargo --config 'profile.dev.package.accelerated.opt-level = 2' test --locked --n
 Course ID `4` selects Siltglass. Online rooms require Slipstream with two to four players per side. Free Run uses the same collision plates offline with one runner. At 4v4, the court selector cycles Standard, Ravel, Siltglass and back to Standard. The 136-slot break table and packet layout remain the same size. Earlier clients do not understand the new course ID, so all peers need the same build.
 
 The paired loopback test removes a glass fin on the host. Both clients see the same missing panel, a clear diagonal and the adjacent continuous outer lane. [Traversal timings](MAPS.md) measure movement on the local fixed clock, not network latency.
+
+## ORBA: Lantern Cut
+
+The fourth protocol character now uses hexadecimal. All peers in a room must match. Course code 5 selects Lantern Cut on 6–12 per side in Phase Relay or Orbitbreak. There is no additional packet field: the same 136 break slots encode six ramps, two signals, both elevated relay platforms, the screened starts and the rest of the court. The renderer turns off a broken signal's point light locally.
+
+Run `cargo test --locked --no-default-features --test lantern` for the paired UDP join, charge-height, grapple, pass-window, spawn and recovery fixtures. The larger room uses two actual clients and bot fill, not 24 network peers.

@@ -477,6 +477,7 @@ pub fn run(options: Options) -> io::Result<()> {
                 crate::deck::select,
                 crate::deck::mount,
                 crate::deck::mount_fleet,
+                crate::deck::update_signals,
                 scene::venue,
                 scene::sync,
                 hud::sync,

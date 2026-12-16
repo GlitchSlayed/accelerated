@@ -1,6 +1,6 @@
 # Seven courts
 
-Five collision layouts run in the current build: **Standard**, **Ravel**, **Fusebox**, **Siltglass** and the experimental **Perihelion**. The host chooses the layout. A local stadium venue on Standard does not add the bank. The two remaining layouts are proposals. Counts and tests for those proposals are targets, not measurements.
+Six collision layouts run in the current build: **Standard**, **Ravel**, **Fusebox**, **Siltglass**, **Lantern Cut** and the experimental **Perihelion**. The host chooses the layout. A local stadium venue on Standard does not add the bank. Bell Throat remains a proposal. Its counts and tests are targets, not measurements.
 
 Read the plans from the blue gate toward the orange gate. The gold diamond is the core; the pink crosses show example break points. Solid mint and dashed orange paths trace two skill lines, not exact collision or guaranteed grapple distances. Only Slipstream and Free Run allow slide-hop chains.
 
@@ -120,29 +120,29 @@ Additional checks cover a wall run on all four fins, a tether releasing when its
 
 ## 05 · Lantern Cut
 
-**Design · 6v6 – 12v12 · Phase Relay  /  Orbitbreak**
+**Playable blockout · 6v6 – 12v12 · Phase Relay / Orbitbreak**
 
 Take the express or disappear between stations.
 
-Residents hung signal lamps under the halted tram bridges to guide stranded commuters. The league kept the lights and turned both platforms into charge points.
+Residents hung signal boxes under the halted tram bridges to guide stranded commuters. The league kept the lights and turned both platforms into charge points.
 
 ![Lantern Cut: original route diagram](maps/lantern-cut.svg)
 
-**Shape of play.** Two high lines cross a lower passenger concourse at different angles. Each platform has a relay and a single bright exit. The lower hall offers a safer transfer but no charge.
+**Shape of play.** Two upper platforms sit on opposite sides of the concourse, offset by half a station. Each has two end ramps and a narrower transfer at right angles. The stationary core starts on the low line. The overhead relay cannot charge a runner on the floor.
 
-**A  /  Last Tram.** Carry up the north platform, touch the relay and hook the suspended signal over the junction. Release across the open junction to a teammate on the lower ramp.
+**A / Last Tram.** Take the end ramp toward the raised relay. Swing off the opposite signal, then send the core across the exposed gap. A receiving runner can see the transfer from the other bridge.
 
-**B  /  Short Transfer.** Take the sunken hall to the center atrium. Wall-run its east face, jump off the sidewall and cross the final gap to the south platform before the charge runner arrives.
+**B / Short Transfer.** Run below the lamps. Take the outside wall past the shadow of a platform and jump onto its lip. If the defense follows you out there, the shorter incline from the middle opens behind them.
 
-**Defensive read.** Gold lanterns reveal approaching silhouettes on the high lines. Defenders can hold the lit exit to force a pass or stay below to intercept the transfer, never both from one spot.
+**Defensive read.** The lamps pick out silhouettes above the hall. Cover the lit exit to force a pass or stay below to intercept the transfer. You cannot see both lines from under a platform.
 
-**Break points.** Drop a signal gantry to lose the fastest swing and open a straight passing window. Stairs at each platform and the concourse remain intact so either relay stays reachable.
+**Break and reset.** Signal boxes are grapple points. The wires are decoration. A broken box releases an attached hook and extinguishes its light. The walking routes remain. If a platform itself breaks, its ring drops to the surface below. A goal restores the junction, clears the charge, returns the core and sends each side to two screened entrances.
 
-**Reset.** Team platforms return runners to one of two recessed stairs. Put the core on the concourse and clear its charge after each score. Reset both gantries together.
+**Traversal checks.** At 6, 8 and 12 per side, a scripted runner from each end reached each platform with either signal missing, using only grounded movement (24 routes). The two moving endpoints on the exposed upper crossing kept line of sight for 60 ticks, or half a second. This checks a pass window, not a guaranteed catch. Both clients in the 12v12 local room saw the broken signal and matching pad locations.
 
-**Playtest target.** Take each gantry down in turn. Confirm either relay still has a path from each team and a receiver can see the cross-platform pass for at least 0.5 s.
+**Bot check.** Fourteen deterministic local fixtures, one per mode at every eligible size, ran to five points or 36,000 ticks. All scored. Phase Relay saw 27 goals in total and Orbitbreak 39. Some fixtures ended only 1–0 or tied at the time limit. These are routing checks, not evidence of competitive balance or human play.
 
-**Light and material.** Night rain, amber lamp clusters and muted turquoise tile. A moving gap in the storm picks out the high platforms.
+**Light and material.** A moving storm gap lights the skyline. Amber signal clusters hang over turquoise tile, steel service ribs and dark rain-polished flagstones.
 
 ## 06 · Bell Throat
 

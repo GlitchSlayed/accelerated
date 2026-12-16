@@ -769,7 +769,9 @@ PAUSE               Resume or return to Dispatch"
 Port 38130 is optional."
                     .into()
             } else if waiting {
-                if g.teams.siltglass() {
+                if g.teams.lantern() {
+                    "Lantern Cut  /  transfer platforms and a low concourse. Bots fill gaps.".into()
+                } else if g.teams.siltglass() {
                     "Siltglass  /  dry ledges and tidal pans. Empty seats fill with bots.".into()
                 } else if g.teams.perihelion() {
                     "Perihelion  /  arc, trench and port roads. Empty seats fill with bots.".into()
@@ -816,7 +818,9 @@ Settings apply for this session."
             ),
             Join => Some(
                 if s.front.touch {
-                    if s.front.teams.siltglass() {
+                    if s.front.teams.lantern() {
+                        "LANTERN CUT   /   OFFLINE"
+                    } else if s.front.teams.siltglass() {
                         "SILTGLASS   /   OFFLINE"
                     } else if s.front.teams.ravel() {
                         "RAVEL   /   OFFLINE"
@@ -839,7 +843,9 @@ Settings apply for this session."
                             | crate::front::Panel::Playlists
                     )
                 {
-                    if s.front.teams.siltglass() {
+                    if s.front.teams.lantern() {
+                        "M / RB   LANTERN CUT  LEFT/RIGHT  SIZE"
+                    } else if s.front.teams.siltglass() {
                         "M / RB   SILTGLASS    LEFT/RIGHT  SIZE"
                     } else if s.front.teams.ravel() {
                         "M / RB   RAVEL        LEFT/RIGHT  SIZE"

@@ -36,6 +36,7 @@ pub enum Venue {
     Stadium,
     Perihelion,
     Siltglass,
+    Station,
 }
 #[derive(Component, Clone, Copy)]
 pub enum Part {
@@ -391,6 +392,11 @@ fn viewpoint(s: &mut Session, g: &Match, dt: f32) -> Transform {
         return Transform::from_translation(v(12.77, 18.4, 21.84) * g.field().scale())
             .looking_at(v(-1.64, 0.65, -2.12), Vec3::Y);
     }
+    if s.view == View::Arena && g.teams.lantern() {
+        s.fov = 1.13;
+        return Transform::from_translation(v(5.82, 15.52, 24.85) * g.field().scale())
+            .looking_at(v(-1.12, 2.9, -1.42), Vec3::Y);
+    }
     if s.view == View::Arena && g.teams.siltglass() {
         s.fov = 1.191;
         return Transform::from_translation(v(12.84, 24.92, 24.8) * g.field().scale())
@@ -478,15 +484,19 @@ pub fn venue(
     g: Res<Match>,
     mut ambient: ResMut<AmbientLight>,
     mut lamps: Query<&mut DirectionalLight>,
-    mut last: Local<Option<(bool, bool)>>,
+    mut last: Local<Option<Venue>>,
 ) {
-    let stadium = crate::deck::Layout::new(g.teams.course(), s.stadium).site == Venue::Stadium;
-    let salt = g.teams.siltglass();
-    if *last == Some((stadium, salt)) {
+    let site = crate::deck::Layout::new(g.teams.course(), s.stadium).site;
+    let stadium = site == Venue::Stadium;
+    let salt = site == Venue::Siltglass;
+    let rain = site == Venue::Station;
+    if *last == Some(site) {
         return;
     }
-    *last = Some((stadium, salt));
-    ambient.brightness = if salt {
+    *last = Some(site);
+    ambient.brightness = if rain {
+        174.
+    } else if salt {
         256.
     } else if stadium {
         205.
@@ -497,6 +507,8 @@ pub fn venue(
         light.illuminance = match (stadium, light.color == rgb(0xffcf9d)) {
             (true, true) => 5290.,
             (true, false) => 5680.,
+            (false, true) if rain => 2260.,
+            (false, false) if rain => 4730.,
             (false, true) if salt => 9700.,
             (false, false) if salt => 4350.,
             (false, true) => 10500.,

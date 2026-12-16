@@ -12,12 +12,14 @@ pub enum Course {
     Ravel,
     Perihelion,
     Siltglass,
+    LanternCut,
 }
 impl Course {
     pub fn allows(self, mode: crate::sim::Mode) -> bool {
         use crate::sim::Mode;
         match self {
             Self::Standard => true,
+            Self::LanternCut => matches!(mode, Mode::Relay | Mode::Break),
             Self::Siltglass => matches!(mode, Mode::Slipstream | Mode::Practice),
             Self::Perihelion => matches!(mode, Mode::Relay | Mode::Convoy),
             Self::Fusebox => matches!(mode, Mode::Break | Mode::Circuit),
@@ -41,6 +43,7 @@ impl Teams {
     pub fn on(self, course: Course) -> Option<Self> {
         let eligible = match course {
             Course::Standard => true,
+            Course::LanternCut => (6..=12).contains(&self.size()),
             Course::Siltglass => (2..=4).contains(&self.size()),
             Course::Perihelion => self.size() >= 32,
             Course::Fusebox => self.size() <= 2,
@@ -54,6 +57,7 @@ impl Teams {
             Course::Ravel,
             Course::Perihelion,
             Course::Siltglass,
+            Course::LanternCut,
         ]
         .into_iter()
         .filter(move |c| c.allows(mode))
@@ -71,6 +75,9 @@ impl Teams {
         let mut choices = self.variants(mode);
         choices.find(|v| *v == self);
         choices.next().unwrap_or_else(|| self.standard())
+    }
+    pub fn lantern(self) -> bool {
+        self.1 == Course::LanternCut
     }
     pub fn siltglass(self) -> bool {
         self.1 == Course::Siltglass
@@ -130,6 +137,9 @@ impl Teams {
         Vec3::new(self.scale(), 1., self.scale())
     }
     pub fn court(self) -> &'static str {
+        if self.lantern() {
+            return "Lantern Cut";
+        }
         if self.siltglass() {
             return "Siltglass";
         }
@@ -156,7 +166,14 @@ impl Teams {
     }
     pub fn spawn(self, i: usize) -> Vec3 {
         let rank = i / 2;
-        let (x, z) = if self.siltglass() {
+        let (x, z) = if self.lantern() {
+            // Twin alcoves. Leave a clear lane around each side of the concourse.
+            let x = [7.1, 9.05, 11.][rank / 2 % 3];
+            (
+                if rank.is_multiple_of(2) { x } else { -x },
+                if rank < 6 { 22.19 } else { 24.24 },
+            )
+        } else if self.siltglass() {
             (
                 [-2.78, 2.78, -1., 1.][rank % 4],
                 if rank < 2 { 21.38 } else { 23.3 },

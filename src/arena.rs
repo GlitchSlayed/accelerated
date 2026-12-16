@@ -129,7 +129,9 @@ impl Arena {
         Self::stretch(Self::new(), stretch)
     }
     pub fn field(teams: crate::format::Teams) -> Self {
-        if teams.siltglass() {
+        if teams.lantern() {
+            Self::stretch(Self::lantern(), teams.stretch())
+        } else if teams.siltglass() {
             Self::stretch(Self::siltglass(), teams.stretch())
         } else if teams.perihelion() {
             Self::stretch(Self::perihelion(), teams.stretch())
@@ -141,6 +143,53 @@ impl Arena {
             Self::scaled(teams.stretch())
         }
     }
+    /// Lantern Cut: the mezzanines exchange passengers via two diagonal
+    /// piers above the running lanes. Signal boxes and ramps are independent
+    /// fracture slots: breaking a grapple anchor doesn't delete its approaches.
+    pub fn lantern() -> Self {
+        let mut a = Self::new();
+        let mut docks = [0; 2];
+        for (id, t) in a.tiles.iter_mut().enumerate() {
+            let v = Vec3::new;
+            let x = t.at.x.signum();
+            let z = t.at.z.signum();
+            let same = x == z;
+            let depth = t.at.z.abs();
+            let (at, size) = match t.kind {
+                Kind::Pillar if depth == 12. && same => {
+                    docks[usize::from(x > 0.)] = id;
+                    (v(x * 9.8, 3.82, x * 4.5), v(5.6, 0.36, 12.))
+                }
+                Kind::Pillar if depth == 12. => (v(x * 14.1, 3.2, x * 4.5), v(0.8, 6.4, 10.6)),
+                Kind::Canopy if depth == 12. && same => {
+                    (v(x * 3.1, 8.45, -x * 2.45), v(3.35, 1.7, 1.6))
+                }
+                Kind::Canopy if depth == 12. => (v(x * 3.6, 3.82, x * 8.7), v(6.8, 0.36, 3.6)),
+                Kind::Cover if depth == 6. => {
+                    t.grade = Vec3::Z * (-z * 0.5);
+                    (
+                        v(x * 9.8, 2., if same { x * 14.5 } else { -x * 5.5 }),
+                        v(4.85, 4., 8.),
+                    )
+                }
+                Kind::Cover if !same => {
+                    t.grade = Vec3::Z * (x * 4. / 6.);
+                    (v(x * 3.18, 2., x * 3.9), v(3.76, 4., 6.))
+                }
+                Kind::Cover => (v(x * 8.65, 2.25, x * 20.08), v(9.4, 4.5, 0.7)),
+                Kind::Pillar if depth == 0. => (v(x * 8.65, 2.25, -x * 20.08), v(9.4, 4.5, 0.7)),
+                _ => continue,
+            };
+            t.at = at;
+            t.half = size * 0.5;
+            if t.grade != Vec3::ZERO {
+                a.ramps.push(id);
+            }
+        }
+        a.ports = Some(docks);
+        a
+    }
+
     /// Keep every rail and fracture slot. The middle four lanes drop into
     /// matching graded pans; the two outside lanes stay above the waterline.
     /// A transverse hop reaches the dry lane. A missed jump still has a
