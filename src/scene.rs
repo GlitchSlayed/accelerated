@@ -1,0 +1,428 @@
+use crate::{
+    art,
+    game::{Session, View},
+    geo::*,
+};
+use accelerated::{
+    arena::SHARD_LIMIT,
+    sim::{ATHLETES, Match, Mode, Rig, flat, gate, relay_for, team},
+};
+use bevy::{
+    camera::RenderTarget,
+    core_pipeline::tonemapping::Tonemapping,
+    light::{CascadeShadowConfigBuilder, DirectionalLightShadowMap, NotShadowCaster},
+    post_process::bloom::Bloom,
+    prelude::*,
+    render::render_resource::TextureFormat,
+};
+
+#[derive(Resource, Default)]
+pub struct Still(pub Option<Handle<Image>>);
+#[derive(Component)]
+pub struct PilotCamera;
+#[derive(Component, Clone, Copy)]
+pub enum Part {
+    Tile(usize),
+    Body(usize),
+    Leg(usize, f32),
+    Rig(usize, Rig),
+    Cable(usize),
+    Core,
+    Fragment(usize),
+    Shock(usize, usize),
+    Relay(f32),
+    Hand(f32),
+    Equipped(Rig),
+    Carried,
+}
+
+pub fn setup(
+    mut commands: Commands,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+    mut images: ResMut<Assets<Image>>,
+    g: Res<Match>,
+    s: Res<Session>,
+) {
+    let shell = materials.add(StandardMaterial {
+        perceptual_roughness: 0.55,
+        metallic: 0.27,
+        ..default()
+    });
+    let unlit = materials.add(StandardMaterial {
+        unlit: true,
+        ..default()
+    });
+    commands.insert_resource(AmbientLight {
+        color: rgb(0xbddcfa),
+        brightness: 610.,
+        ..default()
+    });
+    commands.insert_resource(DirectionalLightShadowMap { size: 2048 });
+    commands.spawn((
+        DirectionalLight {
+            color: rgb(0xffe6c6),
+            illuminance: 12400.,
+            shadows_enabled: true,
+            ..default()
+        },
+        CascadeShadowConfigBuilder {
+            num_cascades: 2,
+            maximum_distance: 70.,
+            first_cascade_far_bound: 17.,
+            ..default()
+        }
+        .build(),
+        Transform::from_xyz(-27., 43., 12.).looking_at(Vec3::ZERO, Vec3::Y),
+    ));
+    commands.spawn((
+        DirectionalLight {
+            color: rgb(0xb8eaff),
+            illuminance: 3100.,
+            shadows_enabled: false,
+            ..default()
+        },
+        Transform::from_xyz(21., 11., -24.).looking_at(Vec3::ZERO, Vec3::Y),
+    ));
+    let mut camera = Camera::default();
+    let mut still = Still::default();
+    if s.capture.is_some() {
+        let image = Image::new_target_texture(1280, 720, TextureFormat::bevy_default());
+        let h = images.add(image);
+        camera.target = RenderTarget::Image(h.clone().into());
+        still.0 = Some(h);
+    }
+    commands.insert_resource(still);
+    commands.spawn((
+        Camera3d::default(),
+        PilotCamera,
+        IsDefaultUiCamera,
+        camera,
+        Msaa::Off,
+        Tonemapping::TonyMcMapface,
+        Bloom {
+            intensity: 0.11,
+            ..Bloom::NATURAL
+        },
+        Transform::default(),
+    ));
+    commands.spawn((
+        Mesh3d(meshes.add(art::sky().finish())),
+        MeshMaterial3d(unlit.clone()),
+        NotShadowCaster,
+    ));
+    for side in 0..2 {
+        commands.spawn((
+            Mesh3d(meshes.add(art::goal(side).finish())),
+            MeshMaterial3d(unlit.clone()),
+            Transform::from_translation(flat(gate(1 - side))),
+            NotShadowCaster,
+        ));
+    }
+    let mut spawn = |kind: Part, h: Handle<Mesh>, lit: bool| {
+        let mut obj = commands.spawn((
+            kind,
+            Mesh3d(h),
+            MeshMaterial3d(if lit { shell.clone() } else { unlit.clone() }),
+            Transform::default(),
+            Visibility::Hidden,
+        ));
+        if !lit || matches!(kind, Part::Hand(_) | Part::Equipped(_) | Part::Carried) {
+            obj.insert(NotShadowCaster);
+        }
+    };
+    for (i, tile) in g.arena.tiles.iter().enumerate() {
+        spawn(Part::Tile(i), meshes.add(art::tile(*tile).finish()), true);
+    }
+    let cable = meshes.add(art::trail().finish());
+    let core = meshes.add(art::core().finish());
+    spawn(Part::Core, core.clone(), false);
+    spawn(Part::Carried, core, false);
+    for sign in [-1., 1.] {
+        spawn(
+            Part::Hand(sign),
+            meshes.add(art::gauntlet(sign).finish()),
+            true,
+        );
+        spawn(Part::Relay(sign), meshes.add(art::relay().finish()), false);
+    }
+    for side in 0..2 {
+        let shock = meshes.add(art::shock(side).finish());
+        let shard = meshes.add(art::shard(side).finish());
+        for i in 0..10 {
+            spawn(Part::Shock(i, side), shock.clone(), false);
+        }
+        for i in (side..SHARD_LIMIT).step_by(2) {
+            spawn(Part::Fragment(i), shard.clone(), true);
+        }
+        let pulse = meshes.add(art::gear(Rig::Pulse, side).finish());
+        let shear = meshes.add(art::gear(Rig::Shear, side).finish());
+        if side == 0 {
+            spawn(Part::Equipped(Rig::Pulse), pulse.clone(), true);
+            spawn(Part::Equipped(Rig::Shear), shear.clone(), true);
+        }
+        for i in side * 3..side * 3 + 3 {
+            spawn(
+                Part::Body(i),
+                meshes.add(art::suit(side, i % 3).finish()),
+                true,
+            );
+            spawn(Part::Cable(i), cable.clone(), false);
+            for sign in [-1., 1.] {
+                spawn(
+                    Part::Leg(i, sign),
+                    meshes.add(art::leg(side, sign).finish()),
+                    true,
+                );
+            }
+            spawn(Part::Rig(i, Rig::Pulse), pulse.clone(), true);
+            spawn(Part::Rig(i, Rig::Shear), shear.clone(), true);
+        }
+    }
+}
+
+fn pose(g: &Match, s: &Session, i: usize) -> Option<Transform> {
+    let r = g.runners[i];
+    if s.lobby() || s.view == View::Kit {
+        if i != s.front.preview {
+            return None;
+        }
+        let a = -0.26 + 0.065 * s.elapsed.sin();
+        return Some(
+            Transform::from_xyz(if s.lobby() { -0.55 } else { 0. }, 0.026, 0.)
+                .with_rotation(Quat::from_rotation_y(a)),
+        );
+    }
+    if !g.active(i) || (i == s.local && s.view == View::Play) {
+        return None;
+    }
+    let yaw = (-r.aim.x).atan2(-r.aim.z);
+    let roll = if r.wall_running {
+        0.28 * r.surface.x
+    } else {
+        0.
+    };
+    Some(
+        Transform::from_translation(r.p)
+            .with_rotation(Quat::from_euler(EulerRot::YXZ, yaw, -0.08, roll))
+            .with_scale(v(1., if r.duck { 0.62 } else { 1. }, 1.)),
+    )
+}
+
+fn viewpoint(s: &mut Session, g: &Match, dt: f32) -> Transform {
+    let r = g.runners[s.local];
+    if s.lobby() {
+        s.fov = 0.887;
+        return Transform::from_xyz(0.15, 1.08, -3.17).looking_at(v(0.08, 0.99, 0.), Vec3::Y);
+    }
+    if s.view == View::Kit {
+        s.fov = 0.795;
+        return Transform::from_xyz(0.68, 1.108, -2.94).looking_at(v(0., 1.005, 0.), Vec3::Y);
+    }
+    if s.view == View::Arena {
+        s.fov = 1.13;
+        return Transform::from_xyz(12., 22., 31.).looking_at(v(-2., 1.4, 0.), Vec3::Y);
+    }
+    let speed = flat(r.v).length();
+    let wall_roll = if r.wall_running {
+        r.surface.dot(Quat::from_rotation_y(s.yaw) * Vec3::X) * -0.16
+    } else {
+        0.
+    };
+    let lerp = (dt * 12.).min(1.);
+    s.roll += (wall_roll - s.roll) * lerp;
+    s.eye += ((r.eye().y - r.p.y) - s.eye) * lerp;
+    s.fov += ((74. + s.front.fov_steps as f32 * 4.).to_radians() + 0.165 * (speed / 28.).min(1.)
+        - s.fov)
+        * lerp;
+    s.bob += dt * speed * 1.17;
+    s.motion += ((if r.grounded { speed.min(16.) / 16. } else { 0. }) - s.motion) * lerp;
+    let t = s.elapsed;
+    let shake = if s.smoothing { g.shake * 0.068 } else { 0. };
+    let up = if s.smoothing {
+        s.bob.sin() * s.motion * 0.026
+    } else {
+        0.
+    };
+    let eye = r.p + Vec3::Y * (s.eye + up) + s.view_offset;
+    let rot = Quat::from_euler(
+        EulerRot::YXZ,
+        s.yaw + shake * (t * 89.).sin(),
+        s.pitch + shake * (t * 67.).cos(),
+        if s.smoothing { s.roll } else { 0. },
+    );
+    if r.down > 0. {
+        let z = if team(s.local) == 0 { 24. } else { -24. };
+        return Transform::from_xyz(0., 10., z).looking_at(g.ball.pos, Vec3::Y);
+    }
+    Transform::from_translation(eye).with_rotation(rot)
+}
+
+type OrbitCamera<'w> = (&'w mut Transform, &'w mut Projection);
+pub fn sync(
+    mut s: ResMut<Session>,
+    g: Res<Match>,
+    time: Res<Time>,
+    mut cameras: Query<OrbitCamera<'_>, (With<PilotCamera>, Without<Part>)>,
+    mut pieces: Query<(&Part, &mut Transform, &mut Visibility), Without<PilotCamera>>,
+) {
+    let dt = if s.capture.is_some() {
+        1. / 60.
+    } else {
+        time.delta_secs().min(0.08)
+    };
+    s.camera = viewpoint(&mut s, &g, dt);
+    for (mut tf, mut proj) in &mut cameras {
+        *tf = s.camera;
+        if let Projection::Perspective(p) = &mut *proj {
+            p.fov = s.fov;
+            p.near = 0.032;
+            p.far = 285.;
+        }
+    }
+    let local = s.local;
+    let me = g.runners[local];
+    let carrying = g.ball.holder == Some(local);
+    let hands = !s.lobby() && s.view == View::Play && me.down <= 0. && !s.connecting();
+    let t = s.elapsed;
+    let poses: [Option<Transform>; ATHLETES] = std::array::from_fn(|i| pose(&g, &s, i));
+    let swing = (me.swing / std::f32::consts::FRAC_1_PI).clamp(0., 1.0);
+    let swing = (swing * std::f32::consts::PI).sin();
+    let grip = |sign: f32| {
+        let reach = if sign < 0. && me.hook.is_some() {
+            0.23
+        } else {
+            0.
+        };
+        let sway = if s.smoothing {
+            s.bob.cos() * s.motion * 0.022
+        } else {
+            0.
+        };
+        let x = if carrying {
+            0.217 * sign
+        } else {
+            0.468 * sign - swing * 0.41
+        };
+        let y = if carrying {
+            -0.332
+        } else {
+            -0.475 + swing * 0.14
+        };
+        let mut p = v(x + sway, y + sway * 0.7, -0.786 - reach - swing * 0.19);
+        if sign < 0. && !carrying && me.hook.is_none() {
+            p.y -= 0.122;
+        }
+        let q = Quat::from_euler(
+            EulerRot::YXZ,
+            0.13 * sign,
+            -0.31 - swing * 0.88,
+            -0.36 * sign + swing * 1.04,
+        );
+        s.camera
+            * Transform::from_translation(p * 0.33)
+                .with_rotation(q)
+                .with_scale(Vec3::splat(0.33))
+    };
+    for (part, mut tf, mut vis) in &mut pieces {
+        let next = match *part {
+            Part::Tile(i) => {
+                let tile = g.arena.tiles[i];
+                tile.active().then(|| {
+                    Transform::from_translation(tile.at).with_scale(Vec3::splat(
+                        0.979 + 0.021 * (tile.hp / tile.hp_max()).clamp(0., 1.),
+                    ))
+                })
+            }
+            Part::Body(i) => poses[i],
+            Part::Leg(i, sign) => poses[i].map(|base| {
+                let r = g.runners[i];
+                let stride = if r.grounded {
+                    (t * 13. + i as f32).sin() * (flat(r.v).length() / 14.).min(1.) * 0.59
+                } else {
+                    0.48
+                };
+                base * Transform::from_xyz(sign * 0.149, 0.92, 0.)
+                    .with_rotation(Quat::from_rotation_x(stride * sign))
+            }),
+            Part::Rig(i, rig) => poses[i]
+                .filter(|_| {
+                    if s.lobby() {
+                        s.front.rig == rig
+                    } else {
+                        g.runners[i].rig == rig && g.ball.holder != Some(i)
+                    }
+                })
+                .map(|base| {
+                    if s.lobby() || s.view == View::Kit {
+                        return base
+                            * Transform::from_xyz(0.326, 1.12, -0.411)
+                                .with_rotation(Quat::from_euler(EulerRot::YXZ, 0.16, -0.12, -2.41))
+                                .with_scale(Vec3::splat(0.83));
+                    }
+                    let a = g.runners[i].swing * 2.8;
+                    base * Transform::from_xyz(0.337, 1.141, -0.405)
+                        .with_rotation(Quat::from_euler(EulerRot::YXZ, -0.21, -0.64 - a, -0.49))
+                        .with_scale(Vec3::splat(0.825))
+                }),
+            Part::Cable(i) => g.runners[i]
+                .hook
+                .filter(|_| g.active(i) && !s.lobby())
+                .map(|hook| {
+                    let origin = if i == local && hands {
+                        grip(-1.).translation
+                    } else {
+                        g.runners[i].mid()
+                    };
+                    Transform::from_translation(origin)
+                        .looking_at(hook.at, Vec3::Y)
+                        .with_scale(v(1., 1., origin.distance(hook.at)))
+                }),
+            Part::Core => (!s.lobby() && s.view != View::Kit && !(carrying && hands)).then(|| {
+                let p = if let Some(i) = g.ball.holder {
+                    g.runners[i].mid() + g.runners[i].aim * 0.47 + Vec3::Y * 0.21
+                } else {
+                    g.ball.pos
+                };
+                Transform::from_translation(p).with_rotation(Quat::from_euler(
+                    EulerRot::YXZ,
+                    t * 1.48,
+                    0.4,
+                    t,
+                ))
+            }),
+            Part::Fragment(i) => g.arena.shards.get(i).map(|shard| {
+                Transform::from_translation(shard.pos)
+                    .with_rotation(Quat::from_scaled_axis(shard.spin * shard.age))
+                    .with_scale(Vec3::splat(shard.size * ((2.6 - shard.age) * 2.65).min(1.)))
+            }),
+            Part::Shock(i, side) => g.impacts.get(i).filter(|b| side == b.side).map(|b| {
+                let r = b.radius * (b.t / 0.36).clamp(0.03, 1.).sqrt();
+                Transform::from_translation(b.p).with_scale(v(r, r * 0.55, r))
+            }),
+            Part::Relay(sign) => (g.mode == Mode::Relay && !s.lobby()).then(|| {
+                Transform::from_translation(flat(relay_for(sign)) + Vec3::Y * 0.06)
+                    .with_rotation(Quat::from_rotation_y(t * 0.71))
+            }),
+            Part::Hand(sign) => hands.then(|| grip(sign)),
+            Part::Equipped(rig) => (hands && me.rig == rig && !carrying).then(|| grip(1.)),
+            Part::Carried => (hands && carrying).then(|| {
+                s.camera
+                    * Transform::from_xyz(0., -0.125, -0.29)
+                        .with_scale(Vec3::splat(0.207))
+                        .with_rotation(Quat::from_rotation_y(t * 0.94))
+            }),
+        };
+        let desired = if let Some(new) = next {
+            if *tf != new {
+                *tf = new;
+            }
+            Visibility::Visible
+        } else {
+            Visibility::Hidden
+        };
+        if *vis != desired {
+            *vis = desired;
+        }
+    }
+}

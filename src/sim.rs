@@ -1,0 +1,854 @@
+//! Fixed-step play model. All positions are in metres, Y is up, Home attacks along -Z.
+use bevy::prelude::*;
+
+pub const HZ: f32 = 120.0;
+pub const DT: f32 = 1.0 / HZ;
+pub const HALF_X: f32 = 18.0;
+pub const HALF_Z: f32 = 30.0;
+pub const ATHLETES: usize = 6;
+pub const GOAL_Z: f32 = 26.5;
+pub const CORE: Vec3 = Vec3::new(0., 1., 0.);
+pub const WIN: u8 = 5;
+
+#[derive(Default, Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Mode {
+    #[default]
+    Break,
+    Relay,
+    Slipstream,
+    Practice,
+}
+
+impl Mode {
+    pub fn title(self) -> &'static str {
+        match self {
+            Self::Break => "ORBITBREAK",
+            Self::Relay => "PHASE RELAY",
+            Self::Slipstream => "SLIPSTREAM",
+            Self::Practice => "FREE RUN",
+        }
+    }
+    pub fn rule(self) -> &'static str {
+        match self {
+            Self::Break => "Carry the core into the far gate. First to five.",
+            Self::Relay => "Charge the core at a side relay, then breach the far gate.",
+            Self::Slipstream => "Crouch on landing and jump to chain slides. Carry to score.",
+            Self::Practice => "Solo lab. Try every movement trick, including slide hops.",
+        }
+    }
+    pub fn hops(self) -> bool {
+        matches!(self, Self::Slipstream | Self::Practice)
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum Rig {
+    #[default]
+    Pulse,
+    Shear,
+}
+
+#[derive(Clone, Copy, Default, Debug)]
+pub struct Input {
+    pub wish: Vec3,
+    pub aim: Vec3,
+    pub jump: bool,
+    pub slide: bool,
+    pub grapple: bool,
+    pub dash: bool,
+    pub strike: bool,
+    pub pass: bool,
+    pub switch: bool,
+}
+
+pub fn attack(team: usize) -> f32 {
+    if team == 0 { -1. } else { 1. }
+}
+pub fn team(i: usize) -> usize {
+    i / 3
+}
+pub fn spawn_point(i: usize) -> Vec3 {
+    Vec3::new(
+        [0., -7., 7.][i % 3] * -attack(team(i)),
+        0.02,
+        -attack(team(i)) * (21.0 + (i % 3) as f32 * 1.5),
+    )
+}
+pub fn gate(side: usize) -> Vec3 {
+    Vec3::new(0., 1., attack(side) * GOAL_Z)
+}
+pub fn flat(v: Vec3) -> Vec3 {
+    Vec3::new(v.x, 0., v.z)
+}
+pub fn horizontal(v: Vec3) -> Vec3 {
+    flat(v).normalize_or_zero()
+}
+
+use crate::arena::{Arena, HEIGHT, R};
+
+#[derive(Clone, Copy, Debug)]
+pub struct Hook {
+    pub tile: usize,
+    pub at: Vec3,
+    pub length: f32,
+    pub ttl: f32,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Runner {
+    pub p: Vec3,
+    pub v: Vec3,
+    pub aim: Vec3,
+    pub rig: Rig,
+    pub hook: Option<Hook>,
+    pub hook_cd: f32,
+    pub dash_cd: f32,
+    pub swing: f32,
+    pub strike_cd: f32,
+    pub down: f32,
+    pub guard: f32,
+    pub surface: Vec3,
+    pub wall_time: f32,
+    pub wall_running: bool,
+    pub grounded: bool,
+    pub can_air_jump: bool,
+    pub slide_t: f32,
+    pub regrab: f32,
+    pub chain: u8,
+    pub last_jump: f32,
+    pub jump_buf: f32,
+    pub coyote: f32,
+    pub strafe_lock: f32,
+    pub duck: bool,
+    pub shield: f32,
+    pub recover: f32,
+}
+
+impl Runner {
+    pub fn new(i: usize) -> Self {
+        Self {
+            p: spawn_point(i),
+            v: Vec3::ZERO,
+            aim: Vec3::Z * attack(team(i)),
+            rig: if i % 3 == 2 { Rig::Shear } else { Rig::Pulse },
+            hook: None,
+            hook_cd: 0.,
+            dash_cd: 0.,
+            swing: 0.,
+            strike_cd: 0.,
+            down: 0.,
+            guard: 0.9,
+            surface: Vec3::ZERO,
+            wall_time: 0.,
+            wall_running: false,
+            grounded: true,
+            can_air_jump: true,
+            slide_t: 0.,
+            regrab: 0.,
+            chain: 0,
+            last_jump: 0.,
+            jump_buf: 0.,
+            coyote: 0.09,
+            strafe_lock: 0.,
+            duck: false,
+            shield: 1.,
+            recover: 0.,
+        }
+    }
+    pub fn eye(self) -> Vec3 {
+        self.p + Vec3::Y * if self.duck { 0.95 } else { 1.56 }
+    }
+    pub fn mid(self) -> Vec3 {
+        self.p + Vec3::Y * if self.duck { 0.55 } else { 0.93 }
+    }
+    pub fn step(&mut self, arena: &Arena, input: Input, mode: Mode, holding: bool) {
+        for cd in [
+            &mut self.hook_cd,
+            &mut self.dash_cd,
+            &mut self.swing,
+            &mut self.strike_cd,
+            &mut self.guard,
+            &mut self.regrab,
+            &mut self.jump_buf,
+            &mut self.coyote,
+            &mut self.strafe_lock,
+            &mut self.recover,
+        ] {
+            *cd = (*cd - DT).max(0.);
+        }
+        self.last_jump += DT;
+        if self.recover == 0. {
+            self.shield = (self.shield + 0.32 * DT).min(1.);
+        }
+        if input.aim.length_squared() > 0.2 {
+            self.aim = input.aim.normalize();
+        }
+        if input.switch {
+            self.rig = if self.rig == Rig::Pulse {
+                Rig::Shear
+            } else {
+                Rig::Pulse
+            };
+        }
+        if input.jump {
+            self.jump_buf = 0.115;
+        }
+        let wish = horizontal(input.wish);
+        let speed = flat(self.v).length();
+        let slide_possible = input.slide && self.grounded && speed > 5.;
+        self.duck = input.slide
+            || (self.duck
+                && arena.tiles.iter().any(|t| {
+                    t.active()
+                        && t.overlaps(
+                            self.p + Vec3::Y * (HEIGHT / 2.),
+                            Vec3::new(R, HEIGHT / 2., R),
+                        )
+                }));
+        if self.grounded {
+            self.can_air_jump = true;
+            self.coyote = 0.095;
+            self.wall_time = 0.;
+            if slide_possible {
+                if self.slide_t == 0. && mode.hops() && self.last_jump > 0.12 {
+                    self.v += horizontal(self.v) * 1.6;
+                }
+                self.slide_t += DT;
+                self.v *= 1. - DT * (if mode.hops() { 0.28 } else { 1.45 });
+            } else {
+                self.slide_t = 0.;
+                self.chain = 0;
+                let target = if input.slide {
+                    4.6
+                } else if holding {
+                    10.6
+                } else {
+                    12.4
+                };
+                self.v += (wish * target - flat(self.v)).clamp_length_max(75. * DT);
+            }
+        } else {
+            self.slide_t = 0.;
+            if self.strafe_lock == 0. {
+                let boost = (11. - self.v.dot(wish)).clamp(0., 27. * DT);
+                self.v += wish * boost;
+            }
+        }
+        let wall = self.surface;
+        self.wall_running = !self.grounded
+            && self.wall_time < 1.72
+            && wall.length_squared() > 0.5
+            && self.strafe_lock == 0.
+            && speed > 4.5
+            && wish.dot(wall) < 0.43
+            && wish.length_squared() > 0.2
+            && !input.slide;
+        if self.wall_running {
+            self.wall_time += DT;
+            let tangent = (wish - wall * wish.dot(wall)).normalize_or_zero();
+            self.v += tangent * (15.8 - self.v.dot(tangent)).clamp(0., 30. * DT);
+            self.v.y = self.v.y.max(-1.4);
+            self.v -= wall * (self.v.dot(wall) + 2.1);
+            self.can_air_jump = true;
+        }
+        if self.jump_buf > 0. {
+            if self.coyote > 0. {
+                if mode.hops() && self.slide_t > 0. && self.slide_t <= 0.24 && speed > 5. {
+                    self.v += horizontal(self.v) * 3.9;
+                    self.chain = self.chain.saturating_add(1);
+                    self.v.y = 7.2;
+                } else {
+                    self.v.y = 10.2;
+                    self.chain = 0;
+                }
+                self.coyote = 0.;
+                self.jump_buf = 0.;
+                self.last_jump = 0.;
+            } else if self.wall_running {
+                self.v += wall * 12.7;
+                self.v.y = 11.5;
+                self.jump_buf = 0.;
+                self.last_jump = 0.;
+                self.strafe_lock = 0.21;
+                self.wall_time = 0.;
+            } else if self.can_air_jump && self.last_jump > 0.115 {
+                self.v.y = 9.2;
+                self.v += wish * 2.5;
+                self.jump_buf = 0.;
+                self.can_air_jump = false;
+                self.last_jump = 0.;
+            }
+        }
+        if input.dash && self.dash_cd == 0. {
+            let d = if wish.length_squared() > 0.1 {
+                wish
+            } else {
+                horizontal(self.aim)
+            };
+            self.v += d * (17. - self.v.dot(d) * 0.30);
+            self.v.y = self.v.y.max(1.25);
+            self.dash_cd = 2.1;
+        }
+        if input.grapple
+            && self.hook.is_none()
+            && self.hook_cd == 0.
+            && let Some((tile, at)) = arena.ray(self.eye(), self.aim, 32.)
+        {
+            let distance = self.eye().distance(at);
+            if distance > 2. {
+                self.hook = Some(Hook {
+                    tile,
+                    at,
+                    length: distance,
+                    ttl: 1.75,
+                });
+                self.v.y = self.v.y.max(4.);
+            }
+        }
+        if let Some(mut hook) = self.hook {
+            let tether = hook.at - self.eye();
+            let dist = tether.length();
+            hook.ttl -= DT;
+            if !input.grapple || !arena.tiles[hook.tile].active() || dist < 1.75 || hook.ttl <= 0. {
+                self.hook = None;
+                self.hook_cd = 1.35;
+            } else {
+                let n = tether / dist;
+                hook.length = (hook.length - 15.5 * DT).max(2.);
+                // Only tension along the tether; tangential momentum stays available for a sling.
+                let tension = (dist - hook.length).max(0.) * 38.0 + 21.;
+                self.v += n * (tension * DT).min((26. - self.v.dot(n)).max(0.));
+                self.hook = Some(hook);
+            }
+        }
+        self.v.y -= DT * if self.wall_running { 3.2 } else { 26. };
+        let horizontal_cap = if mode.hops() { 39. } else { 31. };
+        self.v =
+            flat(self.v).clamp_length_max(horizontal_cap) + Vec3::Y * self.v.y.clamp(-42., 26.);
+        let hy = if self.duck { 0.56 } else { HEIGHT / 2. };
+        let mut center = self.p + Vec3::Y * hy;
+        let contact = arena.motion(&mut center, &mut self.v, Vec3::new(R, hy, R), 0.);
+        self.p = center - Vec3::Y * hy;
+        self.grounded = contact.ground;
+        self.surface = contact.wall;
+        if self.surface == Vec3::ZERO && !self.grounded && self.strafe_lock == 0. {
+            // A tiny probe avoids dropping the run when moving parallel across tile seams.
+            for dir in [Vec3::X, Vec3::NEG_X, Vec3::Z, Vec3::NEG_Z] {
+                if arena.ray(center, dir, R + 0.085).is_some() {
+                    self.surface = -dir;
+                    break;
+                }
+            }
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Core {
+    pub pos: Vec3,
+    pub vel: Vec3,
+    pub holder: Option<usize>,
+    pub charged: Option<usize>,
+    pub reset: f32,
+    pub previous: Option<usize>,
+}
+impl Default for Core {
+    fn default() -> Self {
+        Self {
+            pos: CORE,
+            vel: Vec3::ZERO,
+            holder: None,
+            charged: None,
+            reset: 0.,
+            previous: None,
+        }
+    }
+}
+#[derive(Clone, Copy, Debug)]
+pub struct Burst {
+    pub p: Vec3,
+    pub t: f32,
+    pub radius: f32,
+    pub side: usize,
+}
+#[derive(Default, Clone, Copy, Debug)]
+pub struct Stats {
+    pub scores: u16,
+    pub takeaways: u16,
+    pub tags: u16,
+    pub passes: u16,
+    pub changes: u16,
+}
+
+#[derive(Resource)]
+pub struct Match {
+    pub mode: Mode,
+    pub arena: Arena,
+    pub runners: [Runner; ATHLETES],
+    pub ball: Core,
+    pub score: [u8; 2],
+    pub clock: f32,
+    pub tick: u64,
+    pub winner: Option<usize>,
+    pub countdown: f32,
+    pub announcement: &'static str,
+    pub announcement_left: f32,
+    pub impacts: Vec<Burst>,
+    pub stats: [Stats; ATHLETES],
+    pub hit_marker: f32,
+    pub hurt_marker: f32,
+    pub shake: f32,
+    pub sudden_death: bool,
+}
+impl Match {
+    pub fn new(mode: Mode) -> Self {
+        Self {
+            mode,
+            arena: Arena::new(),
+            runners: std::array::from_fn(Runner::new),
+            ball: Core::default(),
+            score: [0; 2],
+            clock: 300.,
+            tick: 0,
+            winner: None,
+            countdown: 0.,
+            announcement: "",
+            announcement_left: 0.,
+            impacts: Vec::new(),
+            stats: [Stats::default(); ATHLETES],
+            hit_marker: 0.,
+            hurt_marker: 0.,
+            shake: 0.,
+            sudden_death: false,
+        }
+    }
+    pub fn announce(&mut self, text: &'static str, duration: f32) {
+        self.announcement = text;
+        self.announcement_left = duration;
+    }
+    pub fn active(&self, i: usize) -> bool {
+        (self.mode != Mode::Practice || i == 0) && self.runners[i].down <= 0.
+    }
+    pub fn count(&self) -> usize {
+        if self.mode == Mode::Practice {
+            1
+        } else {
+            ATHLETES
+        }
+    }
+    pub fn marker(&self, local: usize) -> Vec3 {
+        if let Some(i) = self.ball.holder
+            && team(i) == team(local)
+        {
+            if self.mode == Mode::Relay && self.ball.charged != Some(team(local)) {
+                return relay_for(self.runners[i].p.x);
+            }
+            return gate(team(local));
+        }
+        self.ball.pos
+    }
+    pub fn eject(&mut self, i: usize, vel: Vec3) {
+        self.ball.pos = self.runners[i].eye();
+        self.ball.vel = vel;
+        self.ball.holder = None;
+        self.ball.previous = Some(i);
+        self.runners[i].regrab = 0.45;
+        self.ball.reset = 0.;
+    }
+    fn respawn(&mut self, i: usize) {
+        self.runners[i] = Runner::new(i);
+        // Spawn pads can be destroyed; fall back to a nearby intact deck.
+        let p = self.runners[i].p;
+        if self.arena.ray(p + Vec3::Y, Vec3::NEG_Y, 1.5).is_none()
+            && let Some(t) = self
+                .arena
+                .tiles
+                .iter()
+                .filter(|t| t.active() && t.kind == crate::arena::Kind::Deck)
+                .min_by(|a, b| {
+                    a.at.distance_squared(p)
+                        .total_cmp(&b.at.distance_squared(p))
+                })
+        {
+            self.runners[i].p = flat(t.at) + Vec3::Y * 0.04;
+        }
+    }
+    fn tag_out(&mut self, victim: usize) {
+        if self.ball.holder == Some(victim) {
+            self.eject(victim, self.runners[victim].v * 0.5 + Vec3::Y * 4.);
+        }
+        self.runners[victim].down = if self.mode == Mode::Practice {
+            0.48
+        } else {
+            2.35
+        };
+        self.runners[victim].hook = None;
+        if victim == 0 {
+            self.announce("OUT  /  REPRINTING", 1.6);
+        }
+    }
+    fn score_point(&mut self, i: usize) {
+        let s = team(i);
+        self.score[s] += 1;
+        self.stats[i].scores += 1;
+        self.countdown = 2.15;
+        self.announce(
+            if s == 0 {
+                "TIDE SCORES"
+            } else {
+                "EMBER SCORES"
+            },
+            2.,
+        );
+        if self.score[s] >= WIN || self.sudden_death {
+            self.winner = Some(s);
+        }
+    }
+    fn reset_play(&mut self) {
+        self.runners = std::array::from_fn(Runner::new);
+        self.arena = Arena::new();
+        self.ball = Core::default();
+        self.impacts.clear();
+    }
+}
+pub fn relay_for(x: f32) -> Vec3 {
+    Vec3::new(if x >= 0. { 10.8 } else { -10.8 }, 1.4, 0.)
+}
+
+impl Match {
+    // The chase runner, a screen and a guard use the same movement inputs as the human.
+    pub fn autopilot(&self, i: usize) -> Input {
+        let r = self.runners[i];
+        let side = team(i);
+        let attack_dir = Vec3::Z * attack(side);
+        let has = self.ball.holder == Some(i);
+        let support = self.ball.holder.is_some_and(|j| team(j) == side && j != i);
+        let phase = self.tick as f32 * DT + i as f32 * 2.1;
+        let mut destination = if has {
+            if self.mode == Mode::Relay && self.ball.charged != Some(side) {
+                relay_for(r.p.x)
+            } else {
+                gate(side)
+            }
+        } else {
+            let intercept = self
+                .ball
+                .holder
+                .map(|j| flat(self.runners[j].v) * 0.23)
+                .unwrap_or_default();
+            self.ball.pos + intercept
+        };
+        let sign = if i % 3 == 1 { -1. } else { 1. };
+        if support {
+            destination += attack_dir * 6.0 + Vec3::X * (sign * 3.8);
+        } else if !has && i % 3 == 2 && self.ball.holder.is_none() && self.ball.pos.z.abs() < 6.5 {
+            destination += Vec3::X * 4. * attack(side) - attack_dir * 5.;
+        } else if !has && i % 3 == 1 && self.ball.holder.is_some() {
+            destination -= attack_dir * 2.;
+        }
+        let nearest = (0..self.count())
+            .filter(|j| self.active(*j) && team(*j) != side)
+            .min_by(|a, b| {
+                r.p.distance_squared(self.runners[*a].p)
+                    .total_cmp(&r.p.distance_squared(self.runners[*b].p))
+            });
+        let rival = nearest
+            .map(|j| self.runners[j].mid() - r.mid())
+            .unwrap_or(Vec3::splat(90.));
+        let dist = rival.length();
+        let mut to = flat(destination - r.p);
+        // A moving carrier weaves across a pursuer's approach rather than running straight.
+        if has && dist < 6. && to.length() > 5. {
+            to.x += phase.sin().signum() * to.length() * 0.34;
+        }
+        let wish = horizontal(to);
+        let mut aim = if dist < 4.6 && !has {
+            rival.normalize_or_zero()
+        } else {
+            wish
+        };
+        let obstacle = self.arena.ray(r.mid(), wish, 2.1).is_some();
+        let ledge = self
+            .arena
+            .ray(r.p + wish * 2.0 + Vec3::Y, Vec3::NEG_Y, 1.45)
+            .is_none();
+        let hopping = self.mode == Mode::Slipstream && flat(r.v).length() > 7. && to.length() > 5.;
+        let jump = (r.grounded && (obstacle || ledge || hopping || (has && dist < 3.7)))
+            || (r.wall_running && r.wall_time > 0.32)
+            || (!r.grounded && r.can_air_jump && r.v.y < -1. && (obstacle || r.p.y < -0.25));
+        let dash =
+            r.dash_cd == 0. && to.length() > 7. && (has || (self.tick + 47 * i as u64) % 257 == 31);
+        let grapple = r.hook.is_some()
+            || (to.length() > 12.
+                && !r.grounded
+                && r.p.y < 3.
+                && r.hook_cd == 0.
+                && (self.tick + i as u64 * 9).is_multiple_of(97));
+        if grapple && r.hook.is_none() {
+            aim = (wish + Vec3::Y * 0.21).normalize_or_zero();
+        }
+        Input {
+            wish,
+            aim,
+            jump,
+            slide: hopping,
+            grapple,
+            dash,
+            strike: !has && (dist < 3.5 || (obstacle && r.v.length() < 2.)),
+            ..Default::default()
+        }
+    }
+    pub fn tick_play(&mut self, local: Option<Input>) {
+        let mut slots = [None; ATHLETES];
+        slots[0] = local;
+        self.tick_inputs(slots);
+    }
+    pub fn tick_inputs(&mut self, slots: [Option<Input>; ATHLETES]) {
+        if self.winner.is_some() {
+            return;
+        }
+        self.tick += 1;
+        for t in [
+            &mut self.hit_marker,
+            &mut self.hurt_marker,
+            &mut self.shake,
+            &mut self.announcement_left,
+        ] {
+            *t = (*t - DT).max(0.);
+        }
+        for burst in &mut self.impacts {
+            burst.t += DT;
+        }
+        self.impacts.retain(|b| b.t < 0.36);
+        if self.countdown > 0. {
+            self.countdown = (self.countdown - DT).max(0.);
+            if self.countdown == 0. {
+                self.reset_play();
+            }
+            return;
+        }
+        if !self.sudden_death && self.mode != Mode::Practice {
+            self.clock = (self.clock - DT).max(0.);
+            if self.clock == 0. {
+                if self.score[0] != self.score[1] {
+                    self.winner = Some(usize::from(self.score[1] > self.score[0]));
+                    return;
+                }
+                self.sudden_death = true;
+                self.announce("OVERTIME  /  NEXT GATE WINS", 2.);
+            }
+        }
+        let mut occupied = [Vec3::ZERO; ATHLETES + 1];
+        for (i, slot) in occupied.iter_mut().enumerate().take(self.count()) {
+            *slot = self.runners[i].mid();
+        }
+        occupied[self.count()] = self.ball.pos;
+        self.arena.update(&occupied[..=self.count()]);
+        let mut inputs = [Input::default(); ATHLETES];
+        for (i, input) in inputs.iter_mut().enumerate().take(self.count()) {
+            if !self.active(i) {
+                continue;
+            }
+            *input = slots[i].unwrap_or_else(|| self.autopilot(i));
+        }
+        let count = self.count();
+        for (i, &input) in inputs.iter().enumerate().take(count) {
+            if self.runners[i].down > 0. {
+                self.runners[i].down -= DT;
+                if self.runners[i].down <= 0. {
+                    self.respawn(i);
+                }
+                continue;
+            }
+            let holding = self.ball.holder == Some(i);
+            let r = &mut self.runners[i];
+            let v0 = r.v;
+            r.step(&self.arena, input, self.mode, holding);
+            if outside(r.p) {
+                self.tag_out(i);
+                continue;
+            }
+            if r.grounded && v0.y < -22. {
+                let n = self.arena.fracture(r.p, 2.0, 1.5, team(i));
+                self.stats[i].changes += n as u16;
+                self.impacts.push(Burst {
+                    p: r.p,
+                    t: 0.,
+                    radius: 2.0,
+                    side: team(i),
+                });
+            }
+            if holding && (input.pass || input.strike) {
+                let launch = r.aim * 26.0 + Vec3::Y * 2.9 + r.v * 0.6;
+                self.eject(i, launch);
+                if i == 0 {
+                    self.announce("CORE RELEASED", 0.6);
+                }
+            } else if !holding && input.strike && r.strike_cd <= 0. {
+                self.strike(i);
+            }
+        }
+        self.update_core();
+    }
+    fn strike(&mut self, i: usize) {
+        let r = self.runners[i];
+        let pulse = r.rig == Rig::Pulse;
+        let reach = if pulse { 2.45 } else { 3.95 };
+        let at = self
+            .arena
+            .ray(r.mid(), r.aim, reach)
+            .map(|(_, p)| p)
+            .unwrap_or(r.mid() + r.aim * reach);
+        let radius = if pulse { 3.65 } else { 1.95 };
+        self.runners[i].swing = if pulse { 0.44 } else { 0.28 };
+        self.runners[i].strike_cd = if pulse { 1.02 } else { 0.49 };
+        if !pulse {
+            self.runners[i].v += r.aim * 8.9;
+        } else if r.aim.y < -0.32 {
+            self.runners[i].v.y = self.runners[i].v.y.max(10.0);
+        }
+        let broken = self
+            .arena
+            .fracture(at, radius, if pulse { 1.72 } else { 1.05 }, team(i));
+        self.stats[i].changes += broken as u16;
+        self.impacts.push(Burst {
+            p: at,
+            t: 0.,
+            radius,
+            side: team(i),
+        });
+        if i == 0 {
+            self.shake = if pulse { 0.15 } else { 0.09 };
+        }
+        for j in 0..self.count() {
+            if !self.active(j) || team(j) == team(i) {
+                continue;
+            }
+            let target = self.runners[j];
+            let d = target.mid() - r.mid();
+            let facing = r.aim.dot(d.normalize_or_zero());
+            let hits = if pulse {
+                at.distance(target.mid()) < radius && facing > -0.18
+            } else {
+                d.length() < reach + 0.44 && facing > 0.75
+            };
+            if target.guard > 0. || !hits || !self.arena.clear(r.mid(), target.mid()) {
+                continue;
+            }
+            let kick = horizontal(d) * if pulse { 17. } else { 7. }
+                + Vec3::Y * if pulse { 8. } else { 4.8 };
+            self.runners[j].v += kick;
+            self.runners[j].strafe_lock = 0.19;
+            self.runners[j].shield -= if pulse { 0.75 } else { 0.55 };
+            self.runners[j].recover = 2.4;
+            if i == 0 {
+                self.hit_marker = 0.2;
+            }
+            if j == 0 {
+                self.hurt_marker = 0.33;
+                self.shake = 0.19;
+            }
+            if self.ball.holder == Some(j) {
+                self.eject(j, kick * 0.44 + Vec3::Y * 3.);
+                self.stats[i].takeaways += 1;
+                if i == 0 {
+                    self.announce("STRIP  /  LOOSE CORE", 0.85);
+                }
+            }
+            if self.runners[j].shield <= 0. {
+                self.stats[i].tags += 1;
+                self.tag_out(j);
+                if i == 0 {
+                    self.announce("TAG", 0.6);
+                }
+            }
+        }
+        if self.ball.holder.is_none()
+            && self.ball.pos.distance(at) < radius
+            && self.arena.clear(r.mid(), self.ball.pos)
+        {
+            self.ball.vel = r.aim * if pulse { 28. } else { 17. } + Vec3::Y * 6.;
+            self.ball.previous = Some(i);
+            self.ball.reset = 0.;
+            self.runners[i].regrab = 0.27;
+        }
+    }
+    fn update_core(&mut self) {
+        if self.ball.holder.is_none() {
+            self.ball.vel.y -= 19. * DT;
+            let contact = self.arena.motion(
+                &mut self.ball.pos,
+                &mut self.ball.vel,
+                Vec3::splat(0.415),
+                0.58,
+            );
+            if contact.ground {
+                self.ball.vel *= 0.96;
+                if self.ball.vel.y < 0.24 {
+                    self.ball.vel.y = 0.;
+                }
+            }
+            self.ball.reset += DT;
+            if outside(self.ball.pos) || self.ball.reset > 14. {
+                self.ball = Core::default();
+                self.announce("CORE RESET", 0.85);
+            }
+            let offset = (self.tick as usize / 47) % self.count();
+            let closest = (0..self.count())
+                .map(|x| (x + offset) % self.count())
+                .filter(|&i| self.active(i) && self.runners[i].regrab <= 0.)
+                .filter(|&i| {
+                    self.runners[i].mid().distance_squared(self.ball.pos) < 1.46 * 1.46
+                        && self.arena.clear(self.runners[i].mid(), self.ball.pos)
+                })
+                .min_by(|&a, &b| {
+                    self.runners[a]
+                        .mid()
+                        .distance_squared(self.ball.pos)
+                        .total_cmp(&self.runners[b].mid().distance_squared(self.ball.pos))
+                });
+            if let Some(i) = closest {
+                if self.ball.charged != Some(team(i)) {
+                    self.ball.charged = None;
+                }
+                if let Some(old) = self.ball.previous
+                    && old != i
+                    && team(old) == team(i)
+                {
+                    self.stats[old].passes += 1;
+                }
+                self.ball.holder = Some(i);
+                if i == 0 {
+                    self.announce("CARRYING  /  LMB TO PASS", 1.05);
+                }
+            }
+        }
+        if let Some(i) = self.ball.holder {
+            let runner = self.runners[i];
+            self.ball.pos = runner.mid() + Vec3::Y * 0.24 + runner.aim * 0.55;
+            self.ball.vel = runner.v;
+            let side = team(i);
+            if self.mode == Mode::Relay && self.ball.charged != Some(side) {
+                if runner.mid().distance(relay_for(runner.p.x)) < 3.25 {
+                    self.ball.charged = Some(side);
+                    self.announce(
+                        if side == 0 {
+                            "TIDE CHARGED"
+                        } else {
+                            "EMBER CHARGED"
+                        },
+                        1.0,
+                    );
+                }
+                return;
+            }
+            let delta = (runner.mid() - gate(side)).abs();
+            if delta.x < 5.5 && delta.y < 4.5 && delta.z < 1.8 && runner.p.y >= -0.1 {
+                self.score_point(i);
+            }
+        }
+    }
+}
+fn outside(p: Vec3) -> bool {
+    p.y < -6.5 || p.x.abs() > HALF_X + 5. || p.z.abs() > HALF_Z + 5.
+}

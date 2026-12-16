@@ -1,0 +1,244 @@
+use accelerated::{
+    network::{Client, Invite, PORT, Server},
+    sim::{DT, Match, Mode},
+};
+use std::{
+    env, io,
+    net::SocketAddr,
+    process::ExitCode,
+    sync::atomic::AtomicBool,
+    thread,
+    time::{Duration, Instant},
+};
+#[cfg(feature = "desktop")]
+mod art;
+#[cfg(feature = "desktop")]
+mod brand;
+#[cfg(feature = "desktop")]
+mod front;
+#[cfg(feature = "desktop")]
+mod game;
+#[cfg(feature = "desktop")]
+mod geo;
+#[cfg(feature = "desktop")]
+mod hud;
+#[cfg(feature = "desktop")]
+mod scene;
+#[cfg(feature = "desktop")]
+mod sound;
+
+const HELP: &str = "Accelerated // Orbitbreak
+
+  accelerated                           Start the game menu
+  accelerated --host                    Host a room and play on it
+  accelerated --join IP:PORT#CODE        Join a friend's room
+  accelerated --server                  Run a headless room
+  accelerated --bot IP:PORT#CODE        Join as a headless test player
+  accelerated --simulate                Run a match with six bots, without graphics
+  accelerated --demo                    Watch a live local game
+  accelerated --capture PATH.png        Render a single local demo frame and exit
+
+Options:
+  --mode break|relay|slip|free          Free Run is solo only
+  --bind IP:PORT                         Default 0.0.0.0:38130 for --host and --server
+  --seconds N                            Limit --bot or --simulate duration
+  --view play|arena|kit|menu             Set the capture view
+  --tick N                               Advance a capture to simulation tick N";
+#[derive(Default)]
+struct Options {
+    mode: Mode,
+    bind: Option<SocketAddr>,
+    headless: bool,
+    host: bool,
+    join: Option<Invite>,
+    bot: bool,
+    sim: bool,
+    demo: bool,
+    capture: Option<String>,
+    seconds: Option<u32>,
+    view: String,
+    tick: Option<u32>,
+}
+impl Options {
+    fn address(&self) -> SocketAddr {
+        self.bind
+            .unwrap_or_else(|| SocketAddr::from(([0, 0, 0, 0], PORT)))
+    }
+    fn parse() -> Result<Self, String> {
+        let mut opt = Self::default();
+        let mut it = env::args().skip(1);
+        while let Some(a) = it.next() {
+            let mut arg = || {
+                it.next()
+                    .ok_or_else(|| format!("Expected a value after {a}"))
+            };
+            match a.as_str() {
+                "--mode" => {
+                    opt.mode = match arg()?.as_str() {
+                        "break" => Mode::Break,
+                        "relay" => Mode::Relay,
+                        "slip" => Mode::Slipstream,
+                        "free" => Mode::Practice,
+                        _ => return Err("Unknown mode. Choose break, relay, slip, or free.".into()),
+                    }
+                }
+                "--host" => opt.host = true,
+                "--server" => opt.headless = true,
+                "--bind" => {
+                    opt.bind = Some(
+                        arg()?
+                            .parse()
+                            .map_err(|_| "Expected IP:port after --bind")?,
+                    )
+                }
+                "--join" | "--bot" => {
+                    opt.join = Some(arg()?.parse()?);
+                    opt.bot = a == "--bot";
+                }
+                "--simulate" => opt.sim = true,
+                "--seconds" => {
+                    opt.seconds = Some(
+                        arg()?
+                            .parse::<u32>()
+                            .map_err(|_| "Invalid seconds")?
+                            .clamp(1, 3600),
+                    )
+                }
+                "--demo" => opt.demo = true,
+                "--tick" => {
+                    opt.tick = Some(
+                        arg()?
+                            .parse::<u32>()
+                            .map_err(|_| "Invalid tick")?
+                            .min(72000),
+                    )
+                }
+                "--capture" => opt.capture = Some(arg()?),
+                "--view" => {
+                    opt.view = arg()?;
+                    if !matches!(opt.view.as_str(), "play" | "arena" | "kit" | "menu") {
+                        return Err("Unknown capture view".into());
+                    }
+                }
+                _ => return Err(format!("Unknown option {a}; see --help.")),
+            }
+        }
+        if [
+            opt.host,
+            opt.headless,
+            opt.join.is_some(),
+            opt.sim,
+            opt.demo || opt.capture.is_some(),
+        ]
+        .iter()
+        .filter(|b| **b)
+        .count()
+            > 1
+        {
+            return Err("Choose just one of host, join, server, bot, demo, or simulate.".into());
+        }
+        Ok(opt)
+    }
+}
+fn main() -> ExitCode {
+    if env::args().any(|s| s == "--help" || s == "-h") {
+        println!("{HELP}");
+        return ExitCode::SUCCESS;
+    }
+    match Options::parse().and_then(|options| run(options).map_err(|e| e.to_string())) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("Accelerated: {e}");
+            ExitCode::FAILURE
+        }
+    }
+}
+fn run(options: Options) -> io::Result<()> {
+    if options.headless {
+        let server = Server::bind(options.address(), options.mode)?;
+        println!("{}  |  120 Hz  |  6 slots", options.mode.title());
+        println!("Join: {}", server.invite().advertised().as_text());
+        println!("Share only with your group. Press Ctrl+C to stop.");
+        return server.run(&AtomicBool::new(false));
+    }
+    if options.bot {
+        let invite = options.join.as_ref().expect("bot requires invite");
+        return bot(invite, options.seconds.unwrap_or(15));
+    }
+    if options.sim {
+        let mut g = Match::new(options.mode);
+        let start = Instant::now();
+        for _ in 0..(options.seconds.unwrap_or(120) * 120) {
+            g.tick_play(None);
+            if g.winner.is_some() {
+                break;
+            }
+        }
+        let tags: u32 = g.stats.iter().map(|x| x.tags as u32).sum();
+        let breaks: u32 = g.stats.iter().map(|x| x.changes as u32).sum();
+        println!(
+            "{} ticks={} score={}:{} tags={} fractures={} elapsed_ms={}",
+            g.mode.title(),
+            g.tick,
+            g.score[0],
+            g.score[1],
+            tags,
+            breaks,
+            start.elapsed().as_millis()
+        );
+        return Ok(());
+    }
+    #[cfg(feature = "desktop")]
+    {
+        game::run(options)
+    }
+    #[cfg(not(feature = "desktop"))]
+    {
+        Err(io::Error::other(
+            "Desktop disabled. Use --server, --simulate, or --bot.",
+        ))
+    }
+}
+
+fn bot(invite: &Invite, seconds: u32) -> io::Result<()> {
+    let mut g = Match::new(Mode::Break);
+    let mut client = Client::connect(invite)?;
+    let start = Instant::now();
+    let mut samples = Vec::new();
+    let dt = Duration::from_secs_f32(DT);
+    let mut next = start;
+    while start.elapsed() < Duration::from_secs(seconds as u64) {
+        let before = client.snapshots;
+        client.poll(&mut g)?;
+        if client.timed_out() {
+            return Err(io::Error::new(io::ErrorKind::TimedOut, "No room response"));
+        }
+        if client.snapshots > before {
+            samples.push(client.rtt_ms);
+        }
+        let input = client.slot.map(|i| g.autopilot(i)).unwrap_or_default();
+        client.step(&mut g, input)?;
+        next += dt;
+        if next > Instant::now() {
+            thread::sleep(next.saturating_duration_since(Instant::now()));
+        }
+    }
+    let slot = client
+        .slot
+        .ok_or_else(|| io::Error::other("No snapshots received"))?;
+    samples.sort_by(f32::total_cmp);
+    println!(
+        "slot={} peers={} acknowledged={} snapshots={} gaps={} smoothed_echo_median_ms={:.1} smoothed_echo_p95_ms={:.1} max_correction_m={:.3} score={}:{}",
+        slot,
+        client.peers.count_ones(),
+        client.ack,
+        client.snapshots,
+        client.missing,
+        samples[samples.len() / 2],
+        samples[samples.len() * 95 / 100],
+        client.max_correction,
+        g.score[0],
+        g.score[1]
+    );
+    Ok(())
+}

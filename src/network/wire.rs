@@ -1,0 +1,421 @@
+//! Small little-endian wire format. Never deserialize memory layouts or accept client transforms.
+use super::{MAX_DGRAM, REDUNDANCY, ROOM_FORMAT, RoomKey};
+use crate::sim::{ATHLETES, Burst, Hook, Input, Match, Mode, Rig, Runner};
+use bevy::prelude::*;
+const INTENT: u8 = 1;
+const FRAME: u8 = 2;
+const TAG: usize = 32;
+const POS: f32 = 512.;
+const DIR: f32 = 32760.;
+const SEC: f32 = 1000.;
+
+#[derive(Copy, Clone, Debug)]
+pub(super) struct Sample {
+    pub seq: u32,
+    pub input: Input,
+}
+
+pub(super) struct Intent {
+    pub nonce: u64,
+    pub stamp: u32,
+    pub samples: Vec<Sample>,
+    pub leave: bool,
+}
+pub(super) struct Snapshot {
+    pub session: u64,
+    pub tick: u64,
+    pub slot: usize,
+    pub ack: u32,
+    pub echoed: u32,
+    pub peers: u8,
+    pub game: Match,
+}
+struct W(Vec<u8>);
+impl W {
+    fn header(kind: u8, session: u64) -> Self {
+        let mut w = Self(Vec::with_capacity(MAX_DGRAM));
+        w.0.extend(ROOM_FORMAT);
+        w.u8(kind);
+        w.u64(session);
+        w
+    }
+    fn u8(&mut self, v: u8) {
+        self.0.push(v);
+    }
+    fn u16(&mut self, v: u16) {
+        self.0.extend(v.to_le_bytes());
+    }
+    fn u32(&mut self, v: u32) {
+        self.0.extend(v.to_le_bytes());
+    }
+    fn u64(&mut self, v: u64) {
+        self.0.extend(v.to_le_bytes());
+    }
+    fn quant(&mut self, n: f32, k: f32) {
+        self.u16((n * k).round() as u16);
+    }
+    fn vec(&mut self, v: Vec3, k: f32) {
+        for x in v.to_array() {
+            self.u16(((x * k).round() as i16) as u16);
+        }
+    }
+    fn index(&mut self, who: Option<usize>) {
+        self.u8(who.map_or(255, |i| i as u8));
+    }
+    fn sign(mut self, key: &RoomKey) -> Vec<u8> {
+        let mac = blake3::keyed_hash(key, &self.0);
+        self.0.extend(mac.as_bytes());
+        assert!(self.0.len() <= MAX_DGRAM, "format exceeds datagram budget");
+        self.0
+    }
+}
+struct R<'a>(&'a [u8]);
+impl<'a> R<'a> {
+    fn open(bytes: &'a [u8], key: &RoomKey, kind: u8) -> Option<Self> {
+        if !(TAG + 13..=MAX_DGRAM).contains(&bytes.len())
+            || &bytes[..4] != ROOM_FORMAT
+            || bytes[4] != kind
+        {
+            return None;
+        }
+        let (body, tag) = bytes.split_at(bytes.len() - TAG);
+        let expected = blake3::Hash::from_bytes(tag.try_into().ok()?);
+        if blake3::keyed_hash(key, body) != expected {
+            return None;
+        }
+        Some(Self(&body[5..]))
+    }
+    fn take<const N: usize>(&mut self) -> Option<[u8; N]> {
+        let (head, rest) = self.0.split_at_checked(N)?;
+        self.0 = rest;
+        head.try_into().ok()
+    }
+    fn u8(&mut self) -> Option<u8> {
+        Some(self.take::<1>()?[0])
+    }
+    fn u16(&mut self) -> Option<u16> {
+        Some(u16::from_le_bytes(self.take()?))
+    }
+    fn u32(&mut self) -> Option<u32> {
+        Some(u32::from_le_bytes(self.take()?))
+    }
+    fn u64(&mut self) -> Option<u64> {
+        Some(u64::from_le_bytes(self.take()?))
+    }
+    fn quant(&mut self, k: f32) -> Option<f32> {
+        Some(self.u16()? as f32 / k)
+    }
+    fn vec(&mut self, k: f32) -> Option<Vec3> {
+        Some(
+            Vec3::new(
+                self.u16()? as i16 as f32,
+                self.u16()? as i16 as f32,
+                self.u16()? as i16 as f32,
+            ) / k,
+        )
+    }
+    fn index(&mut self, count: usize) -> Option<Option<usize>> {
+        let who = self.u8()? as usize;
+        match who {
+            255 => Some(None),
+            i if i < count => Some(Some(i)),
+            _ => None,
+        }
+    }
+}
+pub(super) fn pack_intent(intent: &Intent, key: &RoomKey) -> Vec<u8> {
+    let mut w = W::header(INTENT, intent.nonce);
+    w.u32(intent.stamp);
+    w.u8(u8::from(intent.leave));
+    w.u8(intent.samples.len() as u8);
+    for s in &intent.samples {
+        let i = s.input;
+        w.u32(s.seq);
+        w.vec(i.aim, DIR);
+        w.vec(i.wish, DIR);
+        let mut flags = 0;
+        for (k, enabled) in [
+            i.jump, i.slide, i.grapple, i.dash, i.strike, i.pass, i.switch,
+        ]
+        .iter()
+        .enumerate()
+        {
+            flags |= u8::from(*enabled) << k;
+        }
+        w.u8(flags);
+    }
+    w.sign(key)
+}
+pub(super) fn unpack_intent(bytes: &[u8], key: &RoomKey) -> Option<Intent> {
+    let mut r = R::open(bytes, key, INTENT)?;
+    let nonce = r.u64()?;
+    let stamp = r.u32()?;
+    let leave = r.u8()? == 1;
+    let n = r.u8()? as usize;
+    if n > REDUNDANCY {
+        return None;
+    }
+    let mut samples = Vec::with_capacity(n);
+    let mut last = 0;
+    for _ in 0..n {
+        let seq = r.u32()?;
+        if seq <= last {
+            return None;
+        }
+        last = seq;
+        let aim = r.vec(DIR)?.normalize_or_zero();
+        let wish = r.vec(DIR)?.clamp_length_max(1.);
+        let f = r.u8()?;
+        let input = Input {
+            aim,
+            wish,
+            jump: f & 1 != 0,
+            slide: f & 2 != 0,
+            grapple: f & 4 != 0,
+            dash: f & 8 != 0,
+            strike: f & 16 != 0,
+            pass: f & 32 != 0,
+            switch: f & 64 != 0,
+        };
+        samples.push(Sample { seq, input });
+    }
+    r.0.is_empty().then_some(Intent {
+        nonce,
+        stamp,
+        leave,
+        samples,
+    })
+}
+
+fn write_runner(w: &mut W, r: &Runner) {
+    // Preserve the exact contact plane for prediction. A rounded-up boot edge can
+    // otherwise overlap a wall and trigger a spurious correction on the next tick.
+    for value in r.p.to_array().into_iter().chain(r.v.to_array()) {
+        w.u32(value.to_bits());
+    }
+    w.vec(r.aim, DIR);
+    w.vec(r.surface, DIR);
+    let mut flags = 0;
+    for (k, b) in [
+        r.rig == Rig::Shear,
+        r.wall_running,
+        r.grounded,
+        r.can_air_jump,
+        r.duck,
+    ]
+    .iter()
+    .enumerate()
+    {
+        flags |= u8::from(*b) << k;
+    }
+    w.u8(flags);
+    w.u8(r.chain);
+    w.index(r.hook.map(|h| h.tile));
+    if let Some(h) = r.hook {
+        w.vec(h.at, POS);
+        w.quant(h.length, SEC);
+        w.quant(h.ttl, SEC);
+    }
+    for f in [
+        r.hook_cd,
+        r.dash_cd,
+        r.swing,
+        r.strike_cd,
+        r.down,
+        r.guard,
+        r.wall_time,
+        r.slide_t,
+        r.regrab,
+        r.last_jump,
+        r.jump_buf,
+        r.coyote,
+        r.strafe_lock,
+        r.shield,
+        r.recover,
+    ] {
+        w.quant(f, SEC);
+    }
+}
+fn read_runner(rd: &mut R<'_>, r: &mut Runner, tile_count: usize) -> Option<()> {
+    for vector in [&mut r.p, &mut r.v] {
+        for axis in 0..3 {
+            let x = f32::from_bits(rd.u32()?);
+            if !x.is_finite() || x.abs() > 128. {
+                return None;
+            }
+            vector[axis] = x;
+        }
+    }
+    r.aim = rd.vec(DIR)?.normalize_or_zero();
+    r.surface = rd.vec(DIR)?;
+    let f = rd.u8()?;
+    r.rig = if f & 1 != 0 { Rig::Shear } else { Rig::Pulse };
+    r.wall_running = f & 2 != 0;
+    r.grounded = f & 4 != 0;
+    r.can_air_jump = f & 8 != 0;
+    r.duck = f & 16 != 0;
+    r.chain = rd.u8()?;
+    if let Some(tile) = rd.index(tile_count)? {
+        r.hook = Some(Hook {
+            tile,
+            at: rd.vec(POS)?,
+            length: rd.quant(SEC)?,
+            ttl: rd.quant(SEC)?,
+        });
+    }
+    for x in [
+        &mut r.hook_cd,
+        &mut r.dash_cd,
+        &mut r.swing,
+        &mut r.strike_cd,
+        &mut r.down,
+        &mut r.guard,
+        &mut r.wall_time,
+        &mut r.slide_t,
+        &mut r.regrab,
+        &mut r.last_jump,
+        &mut r.jump_buf,
+        &mut r.coyote,
+        &mut r.strafe_lock,
+        &mut r.shield,
+        &mut r.recover,
+    ] {
+        *x = rd.quant(SEC)?;
+    }
+    Some(())
+}
+#[derive(Clone, Copy)]
+pub(super) struct Header {
+    pub session: u64,
+    pub tick: u64,
+    pub slot: usize,
+    pub ack: u32,
+    pub echoed: u32,
+    pub peers: u8,
+}
+pub(super) fn pack_snapshot(g: &Match, h: Header, key: &RoomKey) -> Vec<u8> {
+    let mut w = W::header(FRAME, h.session);
+    w.u64(h.tick);
+    w.u8(h.slot as u8);
+    w.u32(h.ack);
+    w.u32(h.echoed);
+    w.u8(h.peers);
+    w.u8(match g.mode {
+        Mode::Break => 0,
+        Mode::Relay => 1,
+        Mode::Slipstream => 2,
+        Mode::Practice => 3,
+    });
+    w.u64(g.tick);
+    w.u8(g.score[0]);
+    w.u8(g.score[1]);
+    w.index(g.winner);
+    w.quant(g.clock, 120.);
+    w.quant(g.countdown, SEC);
+    w.u8(u8::from(g.sudden_death));
+    for r in &g.runners {
+        write_runner(&mut w, r);
+    }
+    for s in &g.stats {
+        for n in [s.scores, s.takeaways, s.tags, s.passes, s.changes] {
+            w.u16(n);
+        }
+    }
+    w.vec(g.ball.pos, POS);
+    w.vec(g.ball.vel, POS);
+    w.index(g.ball.holder);
+    w.index(g.ball.previous);
+    w.index(g.ball.charged);
+    w.quant(g.ball.reset, SEC);
+    w.u32(g.arena.broken);
+    // Full topology + remaining repair time, not an unreliable stream of break events.
+    for t in &g.arena.tiles {
+        let b = if t.active() {
+            (127. * t.hp / t.hp_max()).round().clamp(0., 127.) as u8
+        } else {
+            128 + (127. * t.timer / 9.).round().clamp(1., 127.) as u8
+        };
+        w.u8(b);
+    }
+    w.u8(g.impacts.len().min(8) as u8);
+    for b in g.impacts.iter().rev().take(8) {
+        w.vec(b.p, POS);
+        w.quant(b.t, SEC);
+        w.quant(b.radius, SEC);
+        w.u8(b.side as u8);
+    }
+    w.sign(key)
+}
+pub(super) fn unpack_snapshot(bytes: &[u8], key: &RoomKey) -> Option<Snapshot> {
+    let mut r = R::open(bytes, key, FRAME)?;
+    let session = r.u64()?;
+    let tick = r.u64()?;
+    let slot = r.u8()? as usize;
+    if slot >= ATHLETES {
+        return None;
+    }
+    let ack = r.u32()?;
+    let echoed = r.u32()?;
+    let peers = r.u8()?;
+    let mut g = Match::new(match r.u8()? {
+        0 => Mode::Break,
+        1 => Mode::Relay,
+        2 => Mode::Slipstream,
+        _ => return None,
+    });
+    g.tick = r.u64()?;
+    g.score = [r.u8()?, r.u8()?];
+    g.winner = r.index(2)?;
+    g.clock = r.quant(120.)?;
+    g.countdown = r.quant(SEC)?;
+    g.sudden_death = r.u8()? == 1;
+    for player in &mut g.runners {
+        read_runner(&mut r, player, g.arena.tiles.len())?;
+    }
+    for s in &mut g.stats {
+        s.scores = r.u16()?;
+        s.takeaways = r.u16()?;
+        s.tags = r.u16()?;
+        s.passes = r.u16()?;
+        s.changes = r.u16()?;
+    }
+    g.ball.pos = r.vec(POS)?;
+    g.ball.vel = r.vec(POS)?;
+    g.ball.holder = r.index(ATHLETES)?;
+    g.ball.previous = r.index(ATHLETES)?;
+    g.ball.charged = r.index(2)?;
+    g.ball.reset = r.quant(SEC)?;
+    g.arena.broken = r.u32()?;
+    for t in &mut g.arena.tiles {
+        let b = r.u8()?;
+        if b < 128 {
+            t.hp = t.hp_max() * b as f32 / 127.;
+        } else {
+            t.timer = (b - 128) as f32 * 9. / 127.;
+            t.hp = 0.;
+        }
+    }
+    let n = r.u8()? as usize;
+    if n > 8 {
+        return None;
+    }
+    for _ in 0..n {
+        let p = r.vec(POS)?;
+        let t = r.quant(SEC)?;
+        let radius = r.quant(SEC)?;
+        let side = r.u8()? as usize;
+        if side >= 2 {
+            return None;
+        }
+        g.impacts.push(Burst { p, t, radius, side });
+    }
+    r.0.is_empty().then_some(Snapshot {
+        session,
+        tick,
+        slot,
+        ack,
+        echoed,
+        peers,
+        game: g,
+    })
+}

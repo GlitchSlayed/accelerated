@@ -1,0 +1,574 @@
+//! Native desktop shell. A key press is latched until a simulation tick consumes it.
+use crate::{
+    Options,
+    front::{Action, Front, Nav, Panel},
+    hud, scene, sound,
+};
+use accelerated::{
+    network::{Client, Invite, PORT, ServerThread},
+    sim::{DT, Input, Match, Mode, team},
+};
+use bevy::{
+    input::{keyboard::KeyboardInput, mouse::AccumulatedMouseMotion},
+    prelude::*,
+    render::view::screenshot::{Capturing, Screenshot, save_to_disk},
+    window::{CursorGrabMode, CursorOptions, PresentMode, PrimaryWindow},
+};
+use std::{io, net::SocketAddr};
+
+#[derive(Default, Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Screen {
+    #[default]
+    Menu,
+    Join,
+    Room,
+    Playing,
+    Paused,
+}
+#[derive(Default, Clone, Copy, PartialEq, Eq)]
+pub enum View {
+    #[default]
+    Play,
+    Arena,
+    Kit,
+}
+#[derive(Resource)]
+pub struct Session {
+    pub screen: Screen,
+    pub front: Front,
+    pub selected: Mode,
+    pub room: String,
+    pub status: String,
+    pub server: Option<ServerThread>,
+    pub client: Option<Client>,
+    pub local: usize,
+    pub demo: bool,
+    pub view: View,
+    pub capture: Option<String>,
+    pub yaw: f32,
+    pub pitch: f32,
+    pub roll: f32,
+    pub eye: f32,
+    pub hud: bool,
+    pub sensitivity: f32,
+    pub elapsed: f32,
+    pub scores: bool,
+    pub hints: bool,
+    pub bob: f32,
+    pub motion: f32,
+    pub view_offset: Vec3,
+    pub fov: f32,
+    pub camera: Transform,
+    pub smoothing: bool,
+    frame: u32,
+    accumulator: f32,
+    held: Input,
+}
+impl Session {
+    fn new(selected: Mode) -> Self {
+        Self {
+            screen: Screen::Menu,
+            front: Front::default(),
+            selected,
+            room: String::new(),
+            status: String::new(),
+            server: None,
+            client: None,
+            local: 0,
+            demo: false,
+            view: View::Play,
+            capture: None,
+            yaw: 0.,
+            pitch: 0.,
+            roll: 0.,
+            eye: 1.56,
+            hud: true,
+            sensitivity: 0.00215,
+            elapsed: 0.,
+            scores: false,
+            hints: false,
+            bob: 0.,
+            motion: 0.,
+            view_offset: Vec3::ZERO,
+            fov: 1.295,
+            camera: Transform::default(),
+            smoothing: true,
+            frame: 0,
+            accumulator: 0.,
+            held: Input::default(),
+        }
+    }
+    pub fn online(&self) -> bool {
+        self.client.is_some()
+    }
+    pub fn lobby(&self) -> bool {
+        matches!(self.screen, Screen::Menu | Screen::Join | Screen::Room)
+    }
+    pub fn connecting(&self) -> bool {
+        self.client.as_ref().is_some_and(|c| c.slot.is_none())
+    }
+    fn leave(&mut self, g: &mut Match) {
+        self.client = None;
+        self.server = None;
+        self.demo = false;
+        self.screen = Screen::Menu;
+        self.local = 0;
+        self.room.clear();
+        self.status.clear();
+        self.held = Input::default();
+        self.accumulator = 0.;
+        *g = Match::new(self.selected);
+    }
+    fn enter(&mut self, g: &mut Match) {
+        *g = Match::new(self.selected);
+        self.screen = Screen::Playing;
+        self.local = 0;
+        self.status.clear();
+        self.held = Input::default();
+        self.yaw = 0.;
+        self.pitch = 0.;
+        self.accumulator = 0.;
+        self.view = View::Play;
+    }
+    fn host(&mut self, g: &mut Match, address: SocketAddr) -> io::Result<()> {
+        let server = ServerThread::lobby(address, self.selected)?;
+        let client = Client::connect(&server.invite.local())?;
+        self.room = server.invite.advertised().as_text();
+        println!("Join: {}", self.room);
+        self.enter(g);
+        self.server = Some(server);
+        self.screen = Screen::Room;
+        self.client = Some(client);
+        Ok(())
+    }
+    fn join(&mut self, g: &mut Match, invite: &Invite) -> io::Result<()> {
+        let client = Client::connect(invite)?;
+        self.enter(g);
+        self.room.clear();
+        self.client = Some(client);
+        Ok(())
+    }
+    fn poll(&mut self, g: &mut Match) -> io::Result<()> {
+        if self.server.as_ref().is_some_and(|s| !s.is_running()) {
+            return Err(io::Error::other("Local room has stopped."));
+        }
+        if let Some(c) = self.client.as_mut() {
+            let new = c.slot.is_none();
+            c.poll(g)?;
+            if c.timed_out() {
+                return Err(io::Error::new(
+                    io::ErrorKind::TimedOut,
+                    "Room not found, full or expired. Check the invite.",
+                ));
+            }
+            if let Some(i) = c.slot {
+                self.local = i;
+                self.selected = g.mode;
+                if c.waiting {
+                    self.screen = Screen::Room;
+                } else if self.screen == Screen::Room {
+                    self.screen = Screen::Playing;
+                    self.held = Input::default();
+                }
+                if new {
+                    self.yaw = if team(i) == 0 {
+                        0.
+                    } else {
+                        std::f32::consts::PI
+                    };
+                    self.pitch = 0.;
+                }
+            }
+        }
+        Ok(())
+    }
+    fn error(&mut self, g: &mut Match, message: String) {
+        self.leave(g);
+        self.status = message;
+    }
+    pub fn aim(&self) -> Vec3 {
+        Quat::from_euler(EulerRot::YXZ, self.yaw, self.pitch, 0.) * Vec3::NEG_Z
+    }
+}
+
+pub fn run(options: Options) -> io::Result<()> {
+    let mut game = Match::new(options.mode);
+    let mut s = Session::new(options.mode);
+    if options.host {
+        s.host(&mut game, options.address())?;
+    } else if let Some(invite) = options.join.as_ref() {
+        s.join(&mut game, invite)?;
+    } else if options.demo || options.capture.is_some() {
+        if options.view != "menu" {
+            s.enter(&mut game);
+            s.demo = options.demo;
+            s.view = match options.view.as_str() {
+                "kit" => View::Kit,
+                "arena" => View::Arena,
+                _ => View::Play,
+            };
+            if options.capture.is_some() {
+                let tick = options
+                    .tick
+                    .unwrap_or(if s.view == View::Play { 97 } else { 134 });
+                if s.view != View::Kit {
+                    for _ in 0..tick {
+                        game.tick_play(None);
+                    }
+                    let r = game.runners[0];
+                    s.yaw = (-r.aim.x).atan2(-r.aim.z);
+                    s.pitch = r.aim.y.clamp(-1., 1.).asin() - 0.065;
+                }
+                s.elapsed = tick as f32 * DT;
+            }
+        }
+        s.capture = options.capture;
+    }
+    let offscreen = s.capture.is_some();
+    let mut app = App::new();
+    let plugins = DefaultPlugins.set(WindowPlugin {
+        primary_window: (!offscreen).then(|| Window {
+            title: "ACCELERATED   //   Orbitbreak".into(),
+            resolution: (1280, 720).into(),
+            present_mode: PresentMode::AutoNoVsync,
+            ..default()
+        }),
+        exit_condition: if offscreen {
+            bevy::window::ExitCondition::DontExit
+        } else {
+            bevy::window::ExitCondition::OnAllClosed
+        },
+        ..default()
+    });
+    if offscreen {
+        app.add_plugins(
+            plugins
+                .set(bevy::render::RenderPlugin {
+                    synchronous_pipeline_compilation: true,
+                    ..default()
+                })
+                .disable::<bevy::winit::WinitPlugin>()
+                .disable::<bevy::audio::AudioPlugin>()
+                .disable::<bevy::gilrs::GilrsPlugin>(),
+        )
+        .init_asset::<AudioSource>()
+        .add_plugins(bevy::app::ScheduleRunnerPlugin::run_loop(
+            std::time::Duration::from_secs_f32(DT),
+        ));
+    } else {
+        app.add_plugins(plugins);
+    }
+    app.insert_resource(s)
+        .insert_resource(game)
+        .insert_resource(ClearColor(Color::srgb(0.024, 0.051, 0.089)))
+        .add_systems(Startup, (scene::setup, hud::setup, sound::setup))
+        .add_systems(
+            Update,
+            (
+                advance.run_if(interactive),
+                scene::sync,
+                hud::sync,
+                sound::update,
+                capture,
+            )
+                .chain(),
+        )
+        .run();
+    Ok(())
+}
+
+#[allow(clippy::too_many_arguments)]
+fn advance(
+    mut session: ResMut<Session>,
+    mut game: ResMut<Match>,
+    time: Res<Time>,
+    keys: Res<ButtonInput<KeyCode>>,
+    mouse: Res<ButtonInput<MouseButton>>,
+    motion: Res<AccumulatedMouseMotion>,
+    mut typing: MessageReader<KeyboardInput>,
+    mut cursor: Single<&mut CursorOptions, With<PrimaryWindow>>,
+    window: Single<&Window, With<PrimaryWindow>>,
+    mut exit: MessageWriter<AppExit>,
+    pads: Query<&Gamepad>,
+) {
+    let s = &mut *session;
+    let g = &mut *game;
+    let dt = time.delta_secs().min(0.12);
+    if s.capture.is_some() {
+        return;
+    }
+    s.elapsed += dt;
+    let hit = |k| keys.just_pressed(k);
+    let held = |k| keys.pressed(k);
+    let pad = pads.iter().next();
+    s.front.pad = pad.is_some();
+    let tapped = |b| pad.is_some_and(|p| p.just_pressed(b));
+    let pushed = |b| pad.is_some_and(|p| p.pressed(b));
+    let analog = |axis: GamepadAxis| {
+        pad.and_then(|p| p.get(axis))
+            .filter(|x| x.abs() > 0.18)
+            .unwrap_or(0.)
+    };
+    use GamepadButton as G;
+    let accept = hit(KeyCode::Enter) || hit(KeyCode::NumpadEnter) || tapped(G::South);
+    let esc = hit(KeyCode::Escape)
+        || tapped(G::Start)
+        || (s.screen != Screen::Playing && tapped(G::East));
+    if s.screen != Screen::Join {
+        typing.clear();
+    }
+    if let Err(e) = s.poll(g) {
+        s.error(g, e.to_string());
+    }
+    if hit(KeyCode::F1) || (s.lobby() && tapped(G::North)) {
+        s.hints = !s.hints;
+    }
+    if hit(KeyCode::F2) {
+        s.smoothing = !s.smoothing;
+    }
+    if hit(KeyCode::F3) {
+        s.hud = !s.hud;
+    }
+    if hit(KeyCode::BracketLeft) {
+        s.sensitivity = (s.sensitivity - 0.0002).max(0.00035);
+    }
+    if hit(KeyCode::BracketRight) {
+        s.sensitivity = (s.sensitivity + 0.0002).min(0.009);
+    }
+    let click = mouse.just_pressed(MouseButton::Left);
+    let mut entered = false;
+    match s.screen {
+        Screen::Join => {
+            for key in typing.read().filter(|e| e.state.is_pressed()) {
+                if let Some(text) = key.text.as_ref() {
+                    for ch in text
+                        .chars()
+                        .filter(|c| c.is_ascii_alphanumeric() || ".:#/[]".contains(*c))
+                    {
+                        if s.room.len() < 90 {
+                            s.room.push(ch);
+                        }
+                    }
+                }
+                if key.key_code == KeyCode::Backspace {
+                    s.room.pop();
+                }
+            }
+            if esc {
+                s.screen = Screen::Menu;
+                s.status.clear();
+                s.room.clear();
+            } else if accept {
+                match s.room.parse::<Invite>() {
+                    Ok(invite) => match s.join(g, &invite) {
+                        Ok(()) => entered = true,
+                        Err(e) => s.status = e.to_string(),
+                    },
+                    Err(e) => s.status = e,
+                }
+            }
+        }
+        Screen::Menu => {
+            let viewport = Vec2::new(window.width(), window.height());
+            let factor = (viewport.x / 1280.).min(viewport.y / 720.).max(0.25);
+            let cursor = window
+                .cursor_position()
+                .map(|p| (p - viewport * 0.5) / factor + Vec2::new(640., 360.));
+            let nav = Nav {
+                back: esc,
+                next: hit(KeyCode::ArrowDown) || tapped(G::DPadDown),
+                prev: hit(KeyCode::ArrowUp) || tapped(G::DPadUp),
+                left: hit(KeyCode::ArrowLeft) || tapped(G::DPadLeft),
+                right: hit(KeyCode::ArrowRight) || tapped(G::DPadRight),
+                accept,
+                click,
+                pointer: cursor,
+                hotkey: [
+                    KeyCode::Digit1,
+                    KeyCode::Digit2,
+                    KeyCode::Digit3,
+                    KeyCode::Digit4,
+                ]
+                .into_iter()
+                .position(hit),
+            };
+            let old = s.selected;
+            let action = if hit(KeyCode::KeyH) {
+                Action::Host
+            } else if hit(KeyCode::KeyJ) {
+                Action::Join
+            } else if s.hints {
+                if esc {
+                    s.hints = false;
+                }
+                Action::Stay
+            } else {
+                s.front
+                    .navigate(nav, &mut s.selected, &mut s.sensitivity, &mut s.smoothing)
+            };
+            if old != s.selected {
+                s.status.clear();
+                *g = Match::new(s.selected);
+            }
+            match action {
+                Action::Play => {
+                    s.enter(g);
+                    entered = true;
+                }
+                Action::Join => {
+                    s.screen = Screen::Join;
+                    s.room.clear();
+                    s.status.clear();
+                }
+                Action::Host => match s.host(g, SocketAddr::from(([0, 0, 0, 0], PORT))) {
+                    Ok(()) => entered = true,
+                    Err(e) => s.status = e.to_string(),
+                },
+                Action::Exit => {
+                    exit.write(AppExit::Success);
+                    return;
+                }
+                Action::Stay => {}
+            }
+        }
+        Screen::Room => {
+            if esc {
+                s.leave(g);
+                s.front.focus(Panel::Home, 0);
+            } else if (accept || click)
+                && !s.connecting()
+                && let Some(server) = &s.server
+            {
+                server.launch();
+            }
+        }
+        Screen::Paused => {
+            if hit(KeyCode::KeyM) || tapped(G::West) {
+                s.leave(g);
+            } else if esc || accept || click {
+                s.screen = Screen::Playing;
+                entered = true;
+            }
+        }
+        Screen::Playing => {
+            if esc || (!window.focused && !s.demo && s.frame > 12) {
+                s.screen = Screen::Paused;
+                s.held = Input::default();
+            } else if g.winner.is_some() && !s.online() && accept {
+                s.enter(g);
+                entered = true;
+            }
+            if s.demo && hit(KeyCode::KeyV) {
+                s.view = if s.view == View::Arena {
+                    View::Play
+                } else {
+                    View::Arena
+                };
+            }
+        }
+    }
+    s.frame += 1;
+    let live = s.screen == Screen::Playing && !s.demo;
+    let lock = live && g.winner.is_none();
+    let desired = if lock {
+        CursorGrabMode::Locked
+    } else {
+        CursorGrabMode::None
+    };
+    if cursor.grab_mode != desired {
+        cursor.grab_mode = desired;
+        cursor.visible = !lock;
+    }
+    s.scores = held(KeyCode::Tab) || pushed(G::Select);
+    if (s.lobby() && s.screen != Screen::Room) || (s.screen == Screen::Paused && !s.online()) {
+        return;
+    }
+    if live && !entered {
+        s.yaw -= motion.delta.x * s.sensitivity + analog(GamepadAxis::RightStickX) * dt * 3.5;
+        let flip = if s.front.invert { -1. } else { 1. };
+        s.pitch = (s.pitch
+            + flip
+                * (analog(GamepadAxis::RightStickY) * dt * 2.6 - motion.delta.y * s.sensitivity))
+            .clamp(-1.48, 1.48);
+        let axis = |plus, minus| f32::from(u8::from(held(plus))) - f32::from(u8::from(held(minus)));
+        let wish = Quat::from_rotation_y(s.yaw)
+            * Vec3::new(
+                axis(KeyCode::KeyD, KeyCode::KeyA) + analog(GamepadAxis::LeftStickX),
+                0.,
+                axis(KeyCode::KeyS, KeyCode::KeyW) - analog(GamepadAxis::LeftStickY),
+            );
+        s.held.wish = wish.normalize_or_zero();
+        s.held.aim = s.aim();
+        s.held.jump |= hit(KeyCode::Space) || tapped(G::South);
+        s.held.dash |= hit(KeyCode::ShiftLeft) || hit(KeyCode::ShiftRight) || tapped(G::LeftThumb);
+        s.held.slide = held(KeyCode::ControlLeft) || held(KeyCode::KeyC) || pushed(G::East);
+        s.held.switch |= hit(KeyCode::KeyQ) || tapped(G::West);
+        s.held.grapple = mouse.pressed(MouseButton::Right)
+            || held(KeyCode::KeyE)
+            || pushed(G::LeftTrigger2)
+            || pushed(G::LeftTrigger);
+        s.held.pass |= hit(KeyCode::KeyF) || tapped(G::North);
+        s.held.strike |= click || tapped(G::RightTrigger2) || tapped(G::RightTrigger);
+    }
+    s.accumulator += dt;
+    while s.accumulator >= DT {
+        s.accumulator -= DT;
+        let input = if live { s.held } else { Input::default() };
+        if let Some(c) = s.client.as_mut() {
+            if let Err(e) = c.step(g, input) {
+                s.error(g, e.to_string());
+                return;
+            }
+            s.view_offset = c.visual_offset();
+        } else {
+            s.view_offset = Vec3::ZERO;
+            g.tick_play(if s.demo { None } else { Some(input) });
+        }
+        s.held.jump = false;
+        s.held.dash = false;
+        s.held.switch = false;
+        s.held.pass = false;
+        s.held.strike = false;
+    }
+    if s.demo {
+        let aim = g.runners[s.local].aim;
+        s.yaw = (-aim.x).atan2(-aim.z);
+        s.pitch = aim.y.clamp(-1., 1.).asin() - 0.052;
+        if g.winner.is_some() {
+            *g = Match::new(s.selected);
+        }
+    }
+    if g.winner.is_some() && !s.online() && hit(KeyCode::KeyM) {
+        s.leave(g);
+    }
+}
+
+fn capture(
+    mut commands: Commands,
+    session: Res<Session>,
+    keys: Res<ButtonInput<KeyCode>>,
+    target: Res<scene::Still>,
+    active: Query<(), With<Capturing>>,
+    mut frame: Local<u32>,
+    mut exit: MessageWriter<AppExit>,
+) {
+    *frame += 1;
+    if let Some(path) = &session.capture {
+        if *frame == 9 {
+            commands
+                .spawn(Screenshot::image(target.0.clone().expect("capture target")))
+                .observe(save_to_disk(path.clone()));
+        } else if *frame > 11 && active.is_empty() {
+            exit.write(AppExit::Success);
+        }
+    } else if keys.just_pressed(KeyCode::F9) {
+        let path = format!("orbitbreak-{}.png", *frame);
+        commands
+            .spawn(Screenshot::primary_window())
+            .observe(save_to_disk(path));
+    }
+}
+
+fn interactive(session: Res<Session>) -> bool {
+    session.capture.is_none()
+}

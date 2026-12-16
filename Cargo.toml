@@ -1,0 +1,52 @@
+[package]
+name = "accelerated"
+edition = "2024"
+rust-version = "1.88"
+version = "0.1.0"
+publish = false
+license-file = "LICENSE"
+description = "Orbitbreak: an original 3v3 momentum sport in a breakable sky arena"
+
+[dependencies]
+blake3 = "1.8.2"
+getrandom = "0.3.3"
+bevy = { version = "=0.17.3", default-features = false, features = ["std", "async_executor", "multi_threaded", "bevy_log"] }
+
+[features]
+default = ["desktop"]
+desktop = [
+    "bevy/bevy_asset",
+    "bevy/bevy_audio",
+    "bevy/wav",
+    "bevy/bevy_gilrs",
+    "bevy/bevy_color",
+    "bevy/bevy_image",
+    "bevy/bevy_mesh",
+    "bevy/bevy_camera",
+    "bevy/bevy_light",
+    "bevy/bevy_core_pipeline",
+    "bevy/bevy_render",
+    "bevy/bevy_pbr",
+    "bevy/bevy_shader",
+    "bevy/bevy_post_process",
+    "bevy/bevy_window",
+    "bevy/bevy_winit",
+    "bevy/x11",
+    "bevy/wayland",
+    "bevy/bevy_text",
+    "bevy/bevy_ui",
+    "bevy/bevy_ui_render",
+    "bevy/bevy_sprite",
+    "bevy/bevy_sprite_render",
+    "bevy/default_font",
+    "bevy/png",
+    "bevy/tonemapping_luts",
+    "bevy/ktx2",
+    "bevy/zstd_rust",
+]
+
+[profile.dev]
+debug = 0
+
+[profile.test]
+debug = 0
