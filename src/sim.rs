@@ -20,6 +20,7 @@ pub enum Mode {
     Relay,
     Slipstream,
     Circuit,
+    Convoy,
     Practice,
 }
 
@@ -30,6 +31,7 @@ impl Mode {
             Self::Relay => "PHASE RELAY",
             Self::Slipstream => "SLIPSTREAM",
             Self::Circuit => "CLOSED CIRCUIT",
+            Self::Convoy => "FREIGHT RELAY",
             Self::Practice => "FREE RUN",
         }
     }
@@ -38,6 +40,7 @@ impl Mode {
             Self::Break => "Carry the core into the far gate. First to five.",
             Self::Relay => "Charge the core at a side relay, then breach the far gate.",
             Self::Slipstream => "Crouch on landing and jump to chain slides. Carry to score.",
+            Self::Convoy => "Pick a ride. Charge at a side relay and breach the far gate.",
             Self::Circuit => "Energy tags and Nocturne. Carry to score.",
             Self::Practice => "Solo lab. Try every movement trick, including slide hops.",
         }
@@ -106,6 +109,7 @@ pub struct Hook {
 #[derive(Clone, Copy, Debug)]
 pub struct Runner {
     pub rhythm: crate::circuit::Rhythm,
+    pub ride: crate::convoy::Ride,
     pub p: Vec3,
     pub v: Vec3,
     pub aim: Vec3,
@@ -138,15 +142,20 @@ pub struct Runner {
 impl Runner {
     pub fn spawn(i: usize, teams: Teams, mode: Mode) -> Self {
         let mut runner = Self {
-            p: teams.spawn(i),
+            p: teams.layout(mode).spawn(i),
             ..Self::new(i)
         };
         runner.reset_kit(i, mode);
+        if mode == Mode::Convoy {
+            runner.ride.frame = ((i / 2) % 10) as u8;
+            runner.rig = runner.ride.spec().rig;
+        }
         runner
     }
     pub fn new(i: usize) -> Self {
         Self {
             rhythm: Default::default(),
+            ride: Default::default(),
             p: spawn_point(i),
             v: Vec3::ZERO,
             aim: Vec3::Z * attack(team(i)),
@@ -207,6 +216,10 @@ impl Runner {
         }
         if input.aim.length_squared() > 0.2 {
             self.aim = input.aim.normalize();
+        }
+        if mode == Mode::Convoy {
+            self.drive(arena, input, holding);
+            return;
         }
         self.select(input, mode, holding);
         if input.jump {
@@ -435,7 +448,7 @@ impl Match {
         Self {
             mode,
             teams,
-            arena: Arena::scaled(teams.stretch()),
+            arena: Arena::scaled(teams.layout(mode).stretch()),
             runners: std::array::from_fn(|i| Runner::spawn(i, teams, mode)),
             kits: std::array::from_fn(crate::equipment::Suit::preset),
             ball: Core::default(),
@@ -470,16 +483,16 @@ impl Match {
         }
     }
     pub fn gate(&self, side: usize) -> Vec3 {
-        gate(side) * self.teams.stretch()
+        gate(side) * self.field().stretch()
     }
     pub fn relay(&self, x: f32) -> Vec3 {
-        relay_for(x) * self.teams.stretch()
+        relay_for(x) * self.field().stretch()
     }
     pub fn marker(&self, local: usize) -> Vec3 {
         if let Some(i) = self.ball.holder
             && team(i) == team(local)
         {
-            if self.mode == Mode::Relay && self.ball.charged != Some(team(local)) {
+            if self.mode.relay() && self.ball.charged != Some(team(local)) {
                 return self.relay(self.runners[i].p.x);
             }
             return self.gate(team(local));
@@ -496,8 +509,14 @@ impl Match {
     }
     fn respawn(&mut self, i: usize) {
         let rig = self.runners[i].rig;
+        let frame = self.runners[i].ride.frame;
         self.runners[i] = Runner::spawn(i, self.teams, self.mode);
-        self.runners[i].rig = rig;
+        self.runners[i].ride.frame = frame;
+        self.runners[i].rig = if self.mode == Mode::Convoy {
+            self.runners[i].ride.spec().rig
+        } else {
+            rig
+        };
         // Spawn pads can be destroyed; fall back to a nearby intact deck.
         let p = self.runners[i].p;
         if self.arena.ray(p + Vec3::Y, Vec3::NEG_Y, 1.5).is_none()
@@ -552,8 +571,15 @@ impl Match {
         }
     }
     fn reset_play(&mut self) {
-        self.runners = std::array::from_fn(|i| Runner::spawn(i, self.teams, self.mode));
-        self.arena = Arena::scaled(self.teams.stretch());
+        for (i, r) in self.runners.iter_mut().enumerate() {
+            let frame = r.ride.frame;
+            *r = Runner::spawn(i, self.teams, self.mode);
+            if self.mode == Mode::Convoy {
+                r.ride.frame = frame;
+                r.rig = r.ride.spec().rig;
+            }
+        }
+        self.arena = Arena::scaled(self.field().stretch());
         self.ball = Core::default();
         self.impacts.clear();
         self.ribbons.clear();
@@ -573,7 +599,7 @@ impl Match {
         let support = self.ball.holder.is_some_and(|j| team(j) == side && j != i);
         let phase = self.tick as f32 * DT + i as f32 * 2.1;
         let mut destination = if has {
-            if self.mode == Mode::Relay && self.ball.charged != Some(side) {
+            if self.mode.relay() && self.ball.charged != Some(side) {
                 self.relay(r.p.x)
             } else {
                 self.gate(side)
@@ -602,7 +628,7 @@ impl Match {
         // current line of play; the remainder cover rotating sectors of the court.
         let rank = i / 2;
         if !has && rank >= 3 {
-            let k = self.teams.scale();
+            let k = self.field().scale();
             let lane = if rank.is_multiple_of(2) { -1. } else { 1. };
             let reach = 7.5 + ((rank * 11) % 8) as f32;
             let sector = lane * reach * k;
@@ -636,10 +662,25 @@ impl Match {
         let dist = rival.length();
         let mut to = flat(destination - r.p);
         // A moving carrier weaves across a pursuer's approach rather than running straight.
-        if has && dist < 6. && to.length() > 5. {
+        if self.mode == Mode::Convoy && has {
+            // Set up the turn before reaching a ring, rather than orbiting a
+            // point that the forward-only drive cannot immediately face.
+            let closing = flat(r.v);
+            let lead = (closing.length() / r.ride.spec().response * 0.45).min(0.36);
+            if to.length() > 2.8 {
+                to -= closing * lead;
+            }
+        } else if has && dist < 6. && to.length() > 5. {
             to.x += phase.sin().signum() * to.length() * 0.34;
         }
-        let wish = horizontal(to);
+        let drive = self.mode == Mode::Convoy;
+        let aircraft = drive && r.ride.spec().drive == crate::convoy::Drive::Air;
+        let collect = aircraft && self.ball.holder.is_none() && to.length() < 12.;
+        let wish = if drive && has && !aircraft {
+            self.freight_line(&r, to)
+        } else {
+            horizontal(to)
+        };
         let mut aim = if dist < 4.6 && !has {
             rival.normalize_or_zero()
         } else {
@@ -665,13 +706,31 @@ impl Match {
         if grapple && r.hook.is_none() {
             aim = (wish + Vec3::Y * 0.21).normalize_or_zero();
         }
-        let tag =
-            r.rig.emitter() && !has && dist < 32. && self.arena.clear(r.eye(), r.mid() + rival);
+        // Drivers alternate steering and tracking a rival. A perfectly aligned
+        // shot from every bot on every tick leaves no room to play the relay.
+        let in_arc = if self.mode == Mode::Convoy {
+            // A driver checks the forward court rather than instantly
+            // snapping to a passing opponent while moving the other way.
+            let forward = horizontal(r.v).lerp(wish, 0.4);
+            let interval = if rank < 3 { 182 } else { 247 };
+            dist < 18.
+                && (dist < 4.0 || forward.dot(horizontal(rival)) > 0.58)
+                && (self.tick + i as u64 * 37) % interval < 47
+        } else {
+            dist < 32.
+        };
+        let tag = r.rig.emitter() && !has && in_arc && self.arena.clear(r.eye(), r.mid() + rival);
         if tag {
             aim = (r.mid() + rival - r.eye() + Vec3::Y * phase.sin() * 0.61).normalize_or_zero();
         }
         let mut pass = false;
-        if has && self.teams.size() > 3 && dist < 5.3 && (self.tick + i as u64).is_multiple_of(7) {
+        if has
+            && (!self.mode.relay() || self.ball.charged == Some(side))
+            && self.teams.size() > 3
+            && (self.mode != Mode::Convoy || r.shield < 0.28)
+            && dist < 5.3
+            && (self.tick + i as u64).is_multiple_of(7)
+        {
             // Lead a teammate in an open lane. A throw still needs a live catch.
             let receiver = self
                 .runners
@@ -692,12 +751,24 @@ impl Match {
         Input {
             wish,
             aim,
-            jump,
-            slide: hopping,
+            jump: if aircraft {
+                !collect && (has || obstacle || ledge || r.p.y < 1.15)
+            } else {
+                jump
+            },
+            slide: hopping || collect,
             pass,
-            grapple,
+            focus: self.mode == Mode::Convoy
+                && !has
+                && r.dash_cd == 0.
+                && (r.ride.frame == 5 && self.ball.pos.distance(self.relay(r.p.x)) < 6.
+                    || r.ride.frame == 9 && r.ride.lost != 0),
+            grapple: grapple && self.mode != Mode::Convoy,
             dash,
-            strike: !has && (tag || dist < 3.5 || (obstacle && r.v.length() < 2.)),
+            strike: !has
+                && (tag
+                    || (dist < 3.5 && (!drive || in_arc))
+                    || (obstacle && r.v.length() < 2. && (!drive || r.ride.frame != 4))),
             ..Default::default()
         }
     }
@@ -762,6 +833,10 @@ impl Match {
             *input = slots[i].unwrap_or_else(|| self.autopilot(i));
         }
         let count = self.count();
+        let field = self.field();
+        if self.mode == Mode::Convoy {
+            self.crew(&inputs);
+        }
         for (i, &input) in inputs.iter().enumerate().take(count) {
             if self.runners[i].down > 0. {
                 self.runners[i].down -= DT;
@@ -771,10 +846,22 @@ impl Match {
                 continue;
             }
             let holding = self.ball.holder == Some(i);
+            if self.mode == Mode::Convoy {
+                if (input.slot > 0 || input.switch)
+                    && !self.runners[..count]
+                        .iter()
+                        .any(|p| p.ride.driver == Some(i))
+                {
+                    self.runners[i].select_frame(i, self.teams, input, holding);
+                }
+                if input.focus {
+                    self.service(i);
+                }
+            }
             let r = &mut self.runners[i];
             let v0 = r.v;
             r.step(&self.arena, input, self.mode, holding);
-            if self.teams.outside(r.p) {
+            if field.outside(r.p) {
                 self.tag_out(i);
                 continue;
             }
@@ -788,6 +875,10 @@ impl Match {
                     side: team(i),
                 });
             }
+            if self.mode == Mode::Convoy {
+                self.bump(i, v0);
+            }
+            let r = &mut self.runners[i];
             let cue = r.cue(input, self.mode, holding);
             if holding && (input.pass || input.strike) {
                 let launch = r.aim * 26.0 + Vec3::Y * 2.9 + r.v * 0.6;
@@ -805,6 +896,7 @@ impl Match {
                 self.strike(i);
             }
         }
+        self.mount_crew();
         self.update_core();
     }
     fn strike(&mut self, i: usize) {
@@ -887,7 +979,7 @@ impl Match {
                 }
             }
             self.ball.reset += DT;
-            if self.teams.outside(self.ball.pos) || self.ball.reset > 14. {
+            if self.field().outside(self.ball.pos) || self.ball.reset > 14. {
                 self.ball = Core::default();
                 self.announce("CORE RESET", 0.85);
             }
@@ -926,7 +1018,7 @@ impl Match {
             self.ball.pos = runner.mid() + Vec3::Y * 0.24 + runner.aim * 0.55;
             self.ball.vel = runner.v;
             let side = team(i);
-            if self.mode == Mode::Relay && self.ball.charged != Some(side) {
+            if self.mode.relay() && self.ball.charged != Some(side) {
                 if runner.mid().distance(self.relay(runner.p.x)) < 3.25 {
                     self.ball.charged = Some(side);
                     self.announce(
@@ -941,7 +1033,7 @@ impl Match {
                 return;
             }
             let delta = (runner.mid() - self.gate(side)).abs();
-            if delta.x < 5.5 * self.teams.scale()
+            if delta.x < 5.5 * self.field().scale()
                 && delta.y < 4.5
                 && delta.z < 1.8
                 && runner.p.y >= -0.1

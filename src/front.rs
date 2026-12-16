@@ -3,11 +3,12 @@ use accelerated::equipment::{CATALOG, SLOTS, Suit};
 use accelerated::sim::{Mode, Rig};
 use bevy::prelude::*;
 
-pub const MODES: [Mode; 5] = [
+pub const MODES: [Mode; 6] = [
     Mode::Break,
     Mode::Relay,
     Mode::Slipstream,
     Mode::Circuit,
+    Mode::Convoy,
     Mode::Practice,
 ];
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]

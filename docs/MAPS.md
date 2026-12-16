@@ -178,7 +178,7 @@ Shielded tram stations once carried workers across the port’s unlit side. The 
 
 **Defensive read.** Three pale smokestacks identify the transfer hatches from anywhere on the arc. Defenders can rotate by the sheltered inner path but must expose themselves to see the core.
 
-**Break points.** Drop a cargo skybridge to expose a shortcut through the lower court. Permanent foot tunnels and manual stairs retain access. A wide outer road reserves space for a future vehicle playlist.
+**Break points.** Drop a cargo skybridge to expose a shortcut through the lower court. Permanent foot tunnels and manual stairs retain access. A wide outer road reserves space for the Freight Relay playlist.
 
 **Reset.** Stagger safe exits behind port walls, never at the relay pads. A score rebuilds both bridges and resets both teams to their docks. The core returns to the switchyard floor.
 

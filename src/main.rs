@@ -18,6 +18,8 @@ mod brand;
 #[cfg(feature = "desktop")]
 mod finish;
 #[cfg(feature = "desktop")]
+mod fleet;
+#[cfg(feature = "desktop")]
 mod foundry;
 #[cfg(feature = "desktop")]
 mod front;
@@ -58,10 +60,11 @@ const HELP: &str = "Accelerated // Orbitbreak
 Options:
   --team-size N                          1 to 64 per side (default: 3)
   --venue floodwall|stadium                Select local venue artwork
-  --mode break|relay|slip|circuit|free          Free Run is solo only
+  --mode break|relay|slip|circuit|convoy|free          Free Run is solo only
   --bind IP:PORT                         Default 0.0.0.0:38130 for --host and --server
   --seconds N                            Limit --bot or --simulate duration
   --view play|breach|critical|recovery|arena|sky|kit|frame|pulse|swing|cadence|cadence-wide|portrait|lineup|menu|wardrobe|nocturne             Set the capture view
+  --frame N                              Show ride 1 through 10 in a Freight Relay capture
   --tick N                               Advance a capture to simulation tick N";
 #[derive(Default)]
 struct Options {
@@ -79,6 +82,7 @@ struct Options {
     seconds: Option<u32>,
     view: String,
     tick: Option<u32>,
+    frame: Option<u8>,
 }
 impl Options {
     fn address(&self) -> SocketAddr {
@@ -99,11 +103,12 @@ impl Options {
                         "break" => Mode::Break,
                         "relay" => Mode::Relay,
                         "slip" => Mode::Slipstream,
+                        "convoy" => Mode::Convoy,
                         "circuit" => Mode::Circuit,
                         "free" => Mode::Practice,
                         _ => {
                             return Err(
-                                "Unknown mode. Choose break, relay, slip, circuit, or free.".into(),
+                                "Unknown mode. Choose break, relay, slip, circuit, convoy, or free.".into(),
                             );
                         }
                     }
@@ -145,6 +150,16 @@ impl Options {
                     )
                 }
                 "--demo" => opt.demo = true,
+                "--frame" => {
+                    opt.frame = Some(
+                        arg()?
+                            .parse::<u8>()
+                            .ok()
+                            .filter(|n| (1..=10).contains(n))
+                            .ok_or("Choose a Freight Relay frame from 1 to 10.")?
+                            - 1,
+                    );
+                }
                 "--tick" => {
                     opt.tick = Some(
                         arg()?
@@ -195,6 +210,9 @@ impl Options {
             > 1
         {
             return Err("Choose just one of host, join, server, bot, demo, or simulate.".into());
+        }
+        if opt.frame.is_some() && (opt.mode != Mode::Convoy || opt.capture.is_none()) {
+            return Err("--frame applies only to --mode convoy --capture.".to_owned());
         }
         Ok(opt)
     }

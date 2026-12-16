@@ -61,3 +61,14 @@ No matchmaking service, account system, public-server hardening, encryption, aut
 **Pulse floor contact.** Use the same build on both ends. A trigger edge starts a 25-tick countdown. The owner predicts the animation and the timing of a self-vault. Unacknowledged commands replay from the server's countdown, not from a new input edge. The host resolves the impulse, possession and damage once, at the expiry tick, using the current arena and runner states. The original trigger-to-trigger cooldown starts on input. A tag, new possession or a round reset interrupts an unfinished slam.
 
 The existing ORB5 windup, swing and burst fields carry the change without increasing the packet size. Between samples remote poses can advance visually; they never authorize contacts. Deck rings come only from received or locally authoritative bursts. A lost snapshot can delay a ring, and only the latest four bursts travel in each snapshot. A missing effect does not undo a host result.
+
+## ORB6: Freight Relay
+
+All peers must use the same version. In Freight Relay, each sampled seat adds two bytes: the frame and missing-module mask share one byte, and the second identifies the driver or the absence of a driver. Each passenger stows their original vehicle. The server owns boarding, swaps, module loss, service, relay charge and scores. Clients predict steering and replay unacknowledged drive inputs. Driver and passenger share an interest slot priority immediately behind the carrier. The independent rotating window still visits every seat. The stress fixture reached **1,138 bytes** in Freight Relay and **1,106 bytes** in Orbitbreak.
+
+One Linux loopback sample used one process with 128 real UDP clients, scripted movement and a dedicated in-process server. Game code used optimization level 2 and dependencies used the dev profile. Over 720 steps in six seconds the server step measured 0.141 ms median, 1.170 ms p95, 1.729 ms p99 and 2.961 ms peak. All peers received 180 snapshots with zero reported gaps. Peak payload was 1,023 bytes and mean server payload per client was 225.2 kbit/s. **These are local server timings, not network latency or a WAN guarantee.** The separate route audit runs bots directly in the simulation and does not send any traffic.
+
+```sh
+cargo test --profile preview --locked --no-default-features --test scale freight_loopback -- --ignored --nocapture
+cargo test --profile preview --locked --no-default-features --test convoy measure_freight_routes -- --ignored --nocapture
+```

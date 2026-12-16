@@ -35,9 +35,16 @@ fn every_size_has_balanced_unique_spawns_and_scores_at_its_actual_gate() {
 #[test]
 #[ignore = "Opt-in 128 client loopback load; use --profile preview --no-default-features"]
 fn terminus_loopback() {
+    run_loopback(Mode::Slipstream);
+}
+#[test]
+#[ignore = "Opt-in 128 client Freight Relay loopback"]
+fn freight_loopback() {
+    run_loopback(Mode::Convoy);
+}
+fn run_loopback(mode: Mode) {
     let size = Teams::new(64).unwrap();
-    let mut server =
-        Server::with_teams("127.0.0.1:0".parse().unwrap(), Mode::Slipstream, size).unwrap();
+    let mut server = Server::with_teams("127.0.0.1:0".parse().unwrap(), mode, size).unwrap();
     let invite = server.invite();
     assert!(invite.address.ip().is_loopback());
     let mut clients: Vec<_> = (0..size.slots())
@@ -100,6 +107,11 @@ fn terminus_loopback() {
     for (peer, g) in &clients {
         assert_eq!(peer.peers, u128::MAX);
         assert_eq!(g.count(), 128);
+        assert_eq!(g.mode, mode);
+        if mode == Mode::Convoy {
+            let me = peer.slot.unwrap();
+            assert_eq!(g.runners[me].ride, server.game.runners[me].ride);
+        }
         assert_eq!(g.score, server.game.score);
         assert_eq!(g.arena.broken, server.game.arena.broken);
     }

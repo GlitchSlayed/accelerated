@@ -42,6 +42,7 @@ pub enum Part {
     Ribbon(usize, usize),
     Wind(usize),
     Body(usize),
+    Vehicle(usize, usize),
     Leg(usize, f32),
     Rig(usize, Rig),
     Cable(usize),
@@ -267,6 +268,7 @@ pub fn setup(
         spawn(Part::Palm(sign), meshes.add(art::fist(sign).finish()), true);
         spawn(Part::Relay(sign), meshes.add(art::relay().finish()), false);
     }
+    let fleet = crate::fleet::Library::bake(&mut meshes);
     for (side, near) in pulse.near.iter().enumerate() {
         let echo = meshes.add(crate::pulse::echo(side).finish());
         let shock = meshes.add(art::shock(side).finish());
@@ -299,6 +301,13 @@ pub fn setup(
         let body = meshes.add(crate::finish::distant_body(side, base).finish());
         let leg = meshes.add(crate::finish::distant_leg(side, 1., base).finish());
         for i in (side..ATHLETES).step_by(2) {
+            for module in 0..crate::fleet::PARTS {
+                spawn(
+                    Part::Vehicle(i, module),
+                    fleet.get(side, 0, module, true).clone(),
+                    true,
+                );
+            }
             spawn(Part::Body(i), body.clone(), true);
             spawn(Part::Cable(i), cable.clone(), false);
             for sign in [-1., 1.] {
@@ -310,6 +319,7 @@ pub fn setup(
             spawn(Part::Wind(i), shock.clone(), false);
         }
     }
+    commands.insert_resource(fleet);
     commands.insert_resource(pulse);
 }
 
@@ -348,7 +358,13 @@ fn pose(g: &Match, s: &Session, i: usize) -> Option<Transform> {
                 .with_rotation(Quat::from_rotation_y(a)),
         );
     }
-    if !g.active(i) || (i == s.local && s.view == View::Play) {
+    if !g.active(i)
+        || (if g.mode == Mode::Convoy {
+            r.ride.driver.is_none()
+        } else {
+            i == s.local && s.view == View::Play
+        })
+    {
         return None;
     }
     let yaw = (-r.aim.x).atan2(-r.aim.z);
@@ -393,17 +409,17 @@ fn viewpoint(s: &mut Session, g: &Match, dt: f32) -> Transform {
     }
     if s.view == View::Sky {
         s.fov = 1.035;
-        let at = v(1.5, 4.4, 17.) * g.teams.scale().max(1.);
+        let at = v(1.5, 4.4, 17.) * g.field().scale().max(1.);
         return Transform::from_translation(at).looking_at(at + v(-0.18, 0.418, -1.), Vec3::Y);
     }
     if s.view == View::Arena && s.stadium {
         s.fov = 1.108;
-        return Transform::from_translation(v(14., 22.5, 29.) * g.teams.scale().max(1.))
+        return Transform::from_translation(v(14., 22.5, 29.) * g.field().scale().max(1.))
             .looking_at(v(-2., 5.5, -4.), Vec3::Y);
     }
     if s.view == View::Arena {
         s.fov = 1.09;
-        return Transform::from_translation(v(15., 14., 24.) * g.teams.scale())
+        return Transform::from_translation(v(15., 14., 24.) * g.field().scale())
             .looking_at(v(-2., 2.5, -4.), Vec3::Y);
     }
     let speed = flat(r.v).length();
@@ -437,22 +453,40 @@ fn viewpoint(s: &mut Session, g: &Match, dt: f32) -> Transform {
         if s.smoothing { s.roll } else { 0. },
     );
     if r.down > 0. {
-        let z = if team(s.local) == 0 { 24. } else { -24. } * g.teams.scale();
+        let z = if team(s.local) == 0 { 24. } else { -24. } * g.field().scale();
         return Transform::from_xyz(0., 10., z).looking_at(g.ball.pos, Vec3::Y);
+    }
+    if g.mode == Mode::Convoy {
+        let aim = rot * Vec3::NEG_Z;
+        let pivot = r.p + Vec3::Y * 1.16 + s.view_offset;
+        let chase = -aim * 5.28 + Vec3::Y * 1.41;
+        let dir = chase.normalize();
+        let position = g
+            .arena
+            .ray(pivot, dir, chase.length())
+            .map_or(pivot + chase, |(_, hit)| hit - dir * 0.21);
+        return Transform::from_translation(position).looking_at(pivot + aim * 9.2, Vec3::Y);
     }
     Transform::from_translation(eye).with_rotation(rot)
 }
 
+type Visual<'w> = (
+    &'w Part,
+    &'w mut Transform,
+    &'w mut Visibility,
+    &'w mut Mesh3d,
+);
 type OrbitCamera<'w> = (&'w mut Transform, &'w mut Projection);
 pub fn sync(
     mut s: ResMut<Session>,
     g: Res<Match>,
-    time: Res<Time>,
-    mut animation: Local<crate::kinetics::Animator>,
+    clock: (Res<Time>, Local<crate::kinetics::Animator>),
     mut lights: Query<&mut Visibility, (With<Studio>, Without<Part>)>,
     mut cameras: Query<OrbitCamera<'_>, (With<PilotCamera>, Without<Part>)>,
-    mut pieces: Query<(&Part, &mut Transform, &mut Visibility), Without<PilotCamera>>,
+    fleet: Res<crate::fleet::Library>,
+    mut pieces: Query<Visual<'_>, Without<PilotCamera>>,
 ) {
+    let (time, mut animation) = clock;
     let dt = if s.strip {
         crate::game::STRIP_JUMP as f32 * accelerated::sim::DT
     } else if s.capture.is_some() {
@@ -477,18 +511,22 @@ pub fn sync(
         if let Projection::Perspective(p) = &mut *proj {
             p.fov = s.fov;
             p.near = 0.032;
-            p.far = 285. * g.teams.scale().max(1.);
+            p.far = 285. * g.field().scale().max(1.);
         }
     }
     let local = s.local;
     let me = g.runners[local];
     let carrying = g.ball.holder == Some(local);
-    let hands = !s.lobby() && s.view == View::Play && me.down <= 0. && !s.connecting();
+    let hands = g.mode != Mode::Convoy
+        && !s.lobby()
+        && s.view == View::Play
+        && me.down <= 0.
+        && !s.connecting();
     let t = s.elapsed;
     let poses: [Option<Transform>; ATHLETES] = std::array::from_fn(|i| pose(&g, &s, i));
     let motion = animation.sample(&s, me, carrying, hands, dt);
     let grip = |sign: f32, attachment: bool| s.camera * motion.pose(sign, attachment);
-    for (part, mut tf, mut vis) in &mut pieces {
+    for (part, mut tf, mut vis, mut mesh) in &mut pieces {
         let next = match *part {
             // A visual response to a replicated burst, never a local hit guess.
             // Airborne strikes and shattered floors use the free-space shock.
@@ -515,28 +553,64 @@ pub fn sync(
                 }),
             Part::Dome => (!studio).then(|| {
                 Transform::from_translation(s.camera.translation)
-                    .with_scale(Vec3::splat(g.teams.scale().max(1.)))
+                    .with_scale(Vec3::splat(g.field().scale().max(1.)))
             }),
             Part::Bay => studio.then(Transform::default),
             Part::Tile(_) | Part::Goal(_) | Part::Sky | Part::Relay(_) if studio => None,
             Part::Rig(_, _) if s.view.studio() => None,
             Part::Goal(side) => Some(
-                Transform::from_translation(flat(g.gate(1 - side))).with_scale(g.teams.stretch()),
+                Transform::from_translation(flat(g.gate(1 - side))).with_scale(g.field().stretch()),
             ),
             Part::Lamps if studio => None,
             Part::Board(i, n) => (!studio && g.score[i] == n)
-                .then(|| Transform::from_scale(Vec3::splat(g.teams.scale().max(1.)))),
-            Part::Lamps | Part::Sky => {
-                Some(Transform::from_scale(Vec3::splat(g.teams.scale().max(1.))))
-            }
+                .then(|| Transform::from_scale(Vec3::splat(g.field().scale().max(1.)))),
+            Part::Lamps | Part::Sky => Some(Transform::from_scale(Vec3::splat(
+                g.field().scale().max(1.),
+            ))),
             Part::Tile(i) => {
                 let tile = g.arena.tiles[i];
                 tile.active().then(|| {
                     Transform::from_translation(tile.at).with_scale(
-                        g.teams.stretch()
+                        g.field().stretch()
                             * Vec3::splat(0.979 + 0.021 * (tile.hp / tile.hp_max()).clamp(0., 1.)),
                     )
                 })
+            }
+            Part::Vehicle(i, module) => {
+                let rider = g.runners[i];
+                (g.mode == Mode::Convoy
+                    && !s.lobby()
+                    && !s.view.studio()
+                    && g.active(i)
+                    && rider.ride.driver.is_none()
+                    && (module == 0 || rider.ride.lost & (1u8 << (module - 1)) == 0))
+                    .then(|| {
+                        let h = fleet.get(
+                            team(i),
+                            rider.ride.frame,
+                            module,
+                            s.camera.translation.distance_squared(rider.p) > 28. * 28.,
+                        );
+                        if mesh.0 != *h {
+                            mesh.0 = h.clone();
+                        }
+                        let mut p = rider.p;
+                        if i == local && s.view == View::Play {
+                            p += s.view_offset;
+                        }
+                        let yaw = (-rider.aim.x).atan2(-rider.aim.z);
+                        let roll = if rider.ride.spec().drive == accelerated::convoy::Drive::Air {
+                            -0.005 * rider.v.dot(Quat::from_rotation_y(yaw) * Vec3::X)
+                        } else {
+                            0.
+                        };
+                        Transform::from_translation(p).with_rotation(Quat::from_euler(
+                            EulerRot::YXZ,
+                            yaw,
+                            0.,
+                            roll,
+                        ))
+                    })
             }
             Part::Body(i) => poses[i],
             Part::Leg(i, sign) => poses[i].map(|base| {
@@ -652,7 +726,9 @@ pub fn sync(
                 }),
             Part::Core => (!s.lobby() && !s.view.studio() && !(carrying && hands)).then(|| {
                 let p = if let Some(i) = g.ball.holder {
-                    g.runners[i].mid() + g.runners[i].aim * 0.47 + Vec3::Y * 0.21
+                    g.runners[i].mid()
+                        + g.runners[i].aim * 0.47
+                        + Vec3::Y * if g.mode == Mode::Convoy { 1.16 } else { 0.21 }
                 } else {
                     g.ball.pos
                 };
@@ -679,7 +755,7 @@ pub fn sync(
                     let r = b.radius * (b.t / 0.36).clamp(0.03, 1.).sqrt();
                     Transform::from_translation(b.p).with_scale(v(r, r * 0.55, r))
                 }),
-            Part::Relay(sign) => (g.mode == Mode::Relay && !s.lobby()).then(|| {
+            Part::Relay(sign) => (g.mode.relay() && !s.lobby()).then(|| {
                 Transform::from_translation(flat(g.relay(sign)) + Vec3::Y * 0.06)
                     .with_rotation(Quat::from_rotation_y(t * 0.71))
             }),

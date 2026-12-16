@@ -43,3 +43,20 @@ Closed Circuit began as a night exhibition. The league shut the shutters and let
 | Chorus | Dawn Union | Three pulses, one for each train to return before the line went silent. No conductor in the union will let the last beat be cut short. |
 | Aureole | Kiln Four | A luminous ring in the shape of the heat district’s first furnace. When a runner calls it up, a little dawn rises over the deck. |
 | Nocturne | Quiet Hours | The final night train vanished where a rose line crossed a service map. Couriers trace that curve in light. The league insisted the warning ring remain visible long enough for a rival to step away. |
+
+## Freight Relay
+
+The league kept ten dispatch numbers from the evacuation. The frame you choose determines how you move. All four outer sections can be lost separately from the central carriage. In a crew frame, the second player gets a Chorus link until they disembark.
+
+| Key | Frame | Workshop | Role / rig | What survived |
+| --- | --- | --- | --- | --- |
+| 1 | Needle | Quiet Hours | Solo scout / Glint | A dispatch rider ducked under the last closing station door. The enamel scratch is part of every livery. |
+| 2 | Bell Cart | Harbor Nine | Crew runner / Chorus | Yard bells had two operators, one coming on duty while the other slept in the cab. |
+| 3 | Turnpike | Dawn Union | Crew transport / Glint | Its open deck carried the first relief shift to the gap. Their numbered seats became the team roster. |
+| 4 | Mistral | East Loom | Side skate / Chorus | The ferry went sideways wherever the dock wind turned. Local couriers made that drift a sport. |
+| 5 | Bedrock | Kiln Four | Heavy breaker / Pulse | Five black wheels flank each side, one for each casting crew that brought a furnace mascot to the league. |
+| 6 | Vesper | Sign Office | Relay support / Aureole | Its violet echo marked the nearest working substation during the night shift. |
+| 7 | Lark | Quiet Hours | Interceptor / Glint | Morning dispatch once raced the first tram, skimming the wires to reach the far platform. |
+| 8 | Harbor | Harbor Nine | Air transport / Chorus | Its two luminous arches were the only light most passengers saw before the transfer. |
+| 9 | Cinder | Kiln Four | Heavy air / Aureole | An old furnace door rose over the gallery at opening night. The team still wears its scorch marks. |
+| 0 | Weaver | East Loom | Repair tender / Glint | The fabric tram carried the last spare strip of the ring. Today it brings back missing modules. |

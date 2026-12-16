@@ -147,7 +147,7 @@ pub(super) fn pack_intent(intent: &Intent, key: &RoomKey) -> Vec<u8> {
             flags |= u8::from(*enabled) << k;
         }
         w.u8(flags);
-        w.u8(i.slot.min(6) | (u8::from(i.focus) << 7));
+        w.u8(i.slot.min(10) | (u8::from(i.focus) << 7));
     }
     w.sign(key)
 }
@@ -173,7 +173,7 @@ pub(super) fn unpack_intent(bytes: &[u8], key: &RoomKey) -> Option<Intent> {
         let wish = r.vec(DIR)?.clamp_length_max(1.);
         let f = r.u8()?;
         let extra = r.u8()?;
-        if extra & 127 > 6 {
+        if extra & 127 > 10 {
             return None;
         }
         let input = Input {
@@ -346,6 +346,19 @@ fn interests(g: &Match, h: Header) -> Vec<usize> {
         ids.push(j);
         chosen |= 1u128 << j;
     }
+    // A player's own driver or passenger must never be a stale, coasting
+    // remote. Keep the carrier first and the rotating eight samples intact.
+    if g.mode == Mode::Convoy {
+        for j in 0..count {
+            let driver = g.runners[h.slot].ride.driver == Some(j);
+            let passenger = g.runners[j].ride.driver == Some(h.slot);
+            if (driver || passenger) && chosen & (1u128 << j) == 0 {
+                ids.push(j);
+                chosen |= 1u128 << j;
+                break;
+            }
+        }
+    }
     if count > REMOTE_BUDGET + 1 {
         let pos = g.runners[h.slot].p;
         let mut nearest = [(f32::INFINITY, 0usize); 7];
@@ -382,6 +395,10 @@ fn interests(g: &Match, h: Header) -> Vec<usize> {
 }
 fn put_identity(w: &mut W, g: &Match, j: usize) {
     w.u32(g.kits[j].pack());
+    if g.mode == Mode::Convoy {
+        w.u8(g.runners[j].ride.pack());
+        w.index(g.runners[j].ride.driver);
+    }
     let s = g.stats[j];
     for n in [s.scores, s.takeaways, s.tags, s.passes, s.changes] {
         w.u16(n);
@@ -389,6 +406,16 @@ fn put_identity(w: &mut W, g: &Match, j: usize) {
 }
 fn get_identity(r: &mut R<'_>, g: &mut Match, j: usize) -> Option<()> {
     g.kits[j] = crate::equipment::Suit::unpack(r.u32()?)?;
+    if g.mode == Mode::Convoy {
+        let ride = crate::convoy::Ride::unpack(r.u8()?, r.index(g.count())?)?;
+        if ride
+            .driver
+            .is_some_and(|k| k == j || crate::sim::team(k) != crate::sim::team(j))
+        {
+            return None;
+        }
+        g.runners[j].ride = ride;
+    }
     let s = &mut g.stats[j];
     s.scores = r.u16()?;
     s.takeaways = r.u16()?;
@@ -470,6 +497,7 @@ pub(super) fn pack_snapshot(g: &Match, h: Header, key: &RoomKey) -> Vec<u8> {
         Mode::Slipstream => 2,
         Mode::Practice => 3,
         Mode::Circuit => 4,
+        Mode::Convoy => 5,
     });
     w.u64(g.tick);
     w.u8(g.score[0]);
@@ -542,6 +570,7 @@ pub(super) fn unpack_snapshot(bytes: &[u8], key: &RoomKey) -> Option<Snapshot> {
             1 => Mode::Relay,
             2 => Mode::Slipstream,
             4 => Mode::Circuit,
+            5 => Mode::Convoy,
             _ => return None,
         },
         teams,
@@ -633,66 +662,71 @@ mod tests {
     use crate::format::Teams;
     #[test]
     fn a_full_court_fits_with_all_tethers_and_bursts_and_eventually_visits_every_seat() {
-        let mut g = Match::with_teams(Mode::Break, Teams::new(64).unwrap());
-        for p in &mut g.runners {
-            p.hook = Some(Hook {
-                tile: 2,
-                at: p.p + Vec3::Y,
-                length: 1.,
-                ttl: 0.25,
-            });
-        }
-        for i in 0..9 {
-            g.impacts.push(Burst {
-                p: Vec3::ZERO,
-                t: 0.12,
-                radius: 4.,
-                side: i % 2,
-            });
-        }
-        for n in 0..8 {
-            g.ribbons.push(crate::circuit::Ribbon {
-                start: Vec3::Y,
-                end: Vec3::X,
-                age: 0.02,
-                rig: Rig::Chorus,
-                side: n % 2,
-            });
-        }
-        g.ball.holder = Some(127);
-        g.runners[127].shield = 0.;
-        g.runners[127].health = 0.67;
-        g.runners[0].shield = 0.8;
-        g.runners[0].health = 0.3;
-        let key = [51u8; 32];
-        let mut sampled = 0;
-        let mut peak = 0;
-        for n in 1..=16 {
-            let header = Header {
-                session: 1,
-                tick: n * super::super::SNAP_INTERVAL,
-                slot: 0,
-                ack: 0,
-                echoed: 0,
-                peers: u128::MAX,
-                waiting: false,
-            };
-            let packet = pack_snapshot(&g, header, &key);
-            peak = peak.max(packet.len());
-            let s = unpack_snapshot(&packet, &key).unwrap();
-            sampled |= s.updated;
-            assert!(s.updated & (1u128 << 127) != 0);
-            assert_eq!(s.game.ball.holder, Some(127));
-            assert_eq!(s.updated.count_ones(), 16);
-            assert!(s.game.runners[127].p.distance(g.runners[127].p) < 0.01);
-            assert_eq!(s.game.runners[0].p, g.runners[0].p);
-            for i in [0, 127] {
-                assert!((s.game.runners[i].health - g.runners[i].health).abs() < 0.003);
-                assert!((s.game.runners[i].shield - g.runners[i].shield).abs() < 0.003);
+        for mode in [Mode::Break, Mode::Convoy] {
+            let mut g = Match::with_teams(mode, Teams::new(64).unwrap());
+            for p in &mut g.runners {
+                p.hook = Some(Hook {
+                    tile: 2,
+                    at: p.p + Vec3::Y,
+                    length: 1.,
+                    ttl: 0.25,
+                });
             }
+            for i in 0..9 {
+                g.impacts.push(Burst {
+                    p: Vec3::ZERO,
+                    t: 0.12,
+                    radius: 4.,
+                    side: i % 2,
+                });
+            }
+            for n in 0..8 {
+                g.ribbons.push(crate::circuit::Ribbon {
+                    start: Vec3::Y,
+                    end: Vec3::X,
+                    age: 0.02,
+                    rig: Rig::Chorus,
+                    side: n % 2,
+                });
+            }
+            g.runners[127].shield = 0.;
+            g.runners[127].health = 0.67;
+            g.runners[0].shield = 0.8;
+            g.runners[0].health = 0.3;
+            g.ball.holder = Some(127);
+            let key = [51u8; 32];
+            let mut sampled = 0;
+            let mut peak = 0;
+            for n in 1..=16 {
+                let header = Header {
+                    session: 1,
+                    tick: n * super::super::SNAP_INTERVAL,
+                    slot: 0,
+                    ack: 0,
+                    echoed: 0,
+                    peers: u128::MAX,
+                    waiting: false,
+                };
+                let packet = pack_snapshot(&g, header, &key);
+                peak = peak.max(packet.len());
+                let s = unpack_snapshot(&packet, &key).unwrap();
+                sampled |= s.updated;
+                assert!(s.updated & (1u128 << 127) != 0);
+                assert_eq!(s.game.ball.holder, Some(127));
+                assert_eq!(s.updated.count_ones(), 16);
+                assert!(s.game.runners[127].p.distance(g.runners[127].p) < 0.01);
+                assert_eq!(s.game.runners[0].p, g.runners[0].p);
+                for i in [0, 127] {
+                    assert!((s.game.runners[i].health - g.runners[i].health).abs() < 0.003);
+                    assert!((s.game.runners[i].shield - g.runners[i].shield).abs() < 0.003);
+                }
+            }
+            println!(
+                "{} max sampled frame with tethers: {peak} bytes",
+                mode.title()
+            );
+            assert!(peak <= MAX_DGRAM);
+            assert_eq!(sampled, u128::MAX);
         }
-        println!("max sampled frame with tethers: {peak} bytes");
-        assert!(peak <= MAX_DGRAM);
-        assert_eq!(sampled, u128::MAX);
     }
 }

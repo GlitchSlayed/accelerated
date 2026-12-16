@@ -87,7 +87,7 @@ impl Rig {
 }
 impl Mode {
     pub fn open_kit(self) -> bool {
-        matches!(self, Self::Circuit | Self::Practice)
+        matches!(self, Self::Circuit | Self::Practice | Self::Convoy)
     }
 }
 impl Runner {
@@ -307,6 +307,11 @@ impl Match {
         });
     }
     pub(crate) fn contact(&mut self, i: usize, j: usize, drain: f32, kick: Vec3, strip: bool) {
+        let drain = if self.mode == Mode::Convoy {
+            drain * 0.48 / self.runners[j].ride.spec().capacity
+        } else {
+            drain
+        };
         // The host consumes shield first and applies only overdraw to health.
         // A fresh shield can protect low health, but never replaces lost health.
         let target = &mut self.runners[j];
@@ -318,6 +323,18 @@ impl Match {
         let left = target.health - spill / crate::sim::HEALTH_CAPACITY;
         target.health = if left < 0.00001 { 0. } else { left };
         let tagged = target.health == 0.;
+        if self.mode == Mode::Convoy {
+            let before = self.runners[j].ride.lost;
+            self.runners[j].ride.detach(self.runners[j].shield);
+            if before != self.runners[j].ride.lost {
+                self.impacts.push(Burst {
+                    p: self.runners[j].mid(),
+                    t: 0.,
+                    radius: 1.72,
+                    side: team(j),
+                });
+            }
+        }
         self.runners[i].rhythm.confirm = self.runners[i].rhythm.confirm.wrapping_add(1);
         if i == 0 {
             self.hit_marker = 0.2;

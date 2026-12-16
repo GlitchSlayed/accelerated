@@ -409,6 +409,26 @@ mod tests {
     }
 
     #[test]
+    fn all_fleet_modules_have_a_finite_lightweight_counterpart() {
+        for side in 0..2 {
+            for i in 0..accelerated::convoy::FLEET.len() {
+                let mut near = 0;
+                let mut far = 0;
+                for part in 0..crate::fleet::PARTS {
+                    near += inspect(&crate::fleet::build(side, i, part));
+                    far += inspect(&crate::fleet::distant(side, i, part));
+                }
+                assert!(near > 5 * far);
+                if side == 0 {
+                    println!(
+                        "{}: {near} near, {far} distant",
+                        accelerated::convoy::FLEET[i].name
+                    );
+                }
+            }
+        }
+    }
+    #[test]
     fn both_teams_have_well_formed_pulse_and_first_person_meshes() {
         for side in 0..2 {
             let head = inspect(&crate::art::gear(accelerated::sim::Rig::Pulse, side));

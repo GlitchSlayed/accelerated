@@ -4,7 +4,7 @@ The first court is a systems test: one rules engine handles bot matches, a playe
 
 ## Current slice
 
-- Four competitive playlists and one solo movement lab.
+- Five competitive playlists and one solo movement lab. Freight Relay adds ten frames, one passenger on crew frames, modular damage and service on an enlarged court.
 - Twelve independent cosmetic slots with thirty-six original parts, in-game maker histories, local save and visual replication.
 - Single-player bot fill and configurable rooms from one to 64 per side; 128-client loopback measured, WAN play unverified.
 - Original procedural hard-surface characters and gear, six playable rigs, two-team UI, scoreboard, a pre-match dispatch board and reactive sound cues.
@@ -13,7 +13,7 @@ The first court is a systems test: one rules engine handles bot matches, a playe
 ## Next playable milestones
 
 1. Continue the first shaped-shell and procedural material pass. Aim for realistic proportions, layered salvaged armor, worn steel, monumental cast concrete and saturated route lights. Keep the render detail separate from the simple collision model. Test close, mid and distant detail levels against real hardware before setting performance targets.
-2. Build a bigger vehicle court with a dedicated relay ruleset, modular vehicle damage and a range of distinct ground and air roles. Keep the standard foot-only playlists available.
+2. Build a dedicated vehicle court with separate cargo lanes. Tune contact between vehicles, crew seating and individual handling profiles. Keep the standard foot-only playlists available.
 3. Tune the spacing, passing behavior and large-battle courts. Test worst-case tick spikes and congestion response under sustained load. Playtest the network under real-world conditions. Track prediction spikes and late input, test multiple screen sizes and investigate congestion control and matchmaking only once direct rooms feel right.
 4. Improve collision edges and grapple feedback, then add another arena, custom match options, spectator controls and replays. Test hardware controllers, headphones, core visibility, photo sensitivity and non-color team cues before a broad release.
 

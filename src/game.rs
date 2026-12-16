@@ -323,6 +323,10 @@ pub fn run(options: Options) -> io::Result<()> {
                 game = Match::new(Mode::Break);
             }
             if options.capture.is_some() {
+                if let Some(frame) = options.frame {
+                    game.runners[0].ride.frame = frame;
+                    game.runners[0].rig = game.runners[0].ride.spec().rig;
+                }
                 let tick = options
                     .tick
                     .unwrap_or(if s.view == View::Play { 97 } else { 134 });
@@ -537,6 +541,7 @@ fn advance(
                     KeyCode::Digit3,
                     KeyCode::Digit4,
                     KeyCode::Digit5,
+                    KeyCode::Digit6,
                 ]
                 .into_iter()
                 .position(hit),
@@ -665,7 +670,9 @@ fn advance(
             );
         s.held.wish = wish.normalize_or_zero();
         s.held.aim = s.aim();
-        s.held.jump |= hit(KeyCode::Space) || tapped(G::South);
+        s.held.jump |= hit(KeyCode::Space)
+            || tapped(G::South)
+            || (g.mode == Mode::Convoy && (held(KeyCode::Space) || pushed(G::South)));
         s.held.dash |= hit(KeyCode::ShiftLeft) || hit(KeyCode::ShiftRight) || tapped(G::LeftThumb);
         s.held.slide = held(KeyCode::ControlLeft) || held(KeyCode::KeyC) || pushed(G::East);
         s.held.switch |= hit(KeyCode::KeyQ) || tapped(G::West);
@@ -683,6 +690,10 @@ fn advance(
             KeyCode::Digit4,
             KeyCode::Digit5,
             KeyCode::Digit6,
+            KeyCode::Digit7,
+            KeyCode::Digit8,
+            KeyCode::Digit9,
+            KeyCode::Digit0,
         ]
         .into_iter()
         .position(hit)

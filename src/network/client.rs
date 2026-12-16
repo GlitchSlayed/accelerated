@@ -40,7 +40,16 @@ fn predict(g: &mut Match, slot: usize, i: Input) {
         return;
     }
     let has = g.ball.holder == Some(slot);
+    if g.mode == crate::sim::Mode::Convoy
+        && (i.slot > 0 || i.switch)
+        && !g.runners[..g.count()]
+            .iter()
+            .any(|p| p.ride.driver == Some(slot))
+    {
+        g.runners[slot].select_frame(slot, g.teams, i, has);
+    }
     let player = &mut g.runners[slot];
+
     player.step(&g.arena, i, g.mode, has);
     let due = player.cue(i, g.mode, has);
     if due && player.rig == Rig::Pulse && player.aim.y < -0.32 {
@@ -306,6 +315,7 @@ impl Client {
                 }
             }
         }
+        g.mount_crew();
         g.ball.pos = self.start_ball.lerp(self.end_ball, self.alpha);
         self.offset *= 0.8;
         g.arena.advance_debris();

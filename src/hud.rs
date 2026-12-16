@@ -15,10 +15,15 @@ enum Page {
     Board,
     Help,
     Message,
+    Bay,
 }
 #[derive(Clone, Copy)]
 enum Item {
     Static,
+    Controls,
+    BayTitle,
+    BayRole,
+    BayStory,
     PartySeat(usize),
     PartyHead,
     PartyStatus,
@@ -327,6 +332,55 @@ pub fn setup(mut c: Commands, mut images: ResMut<Assets<Image>>) {
         "",
         false,
     );
+    rect(
+        &mut c,
+        Page::Bay,
+        Static,
+        [37., 364., 397., 191.],
+        dark,
+        0.92,
+    );
+    rect(&mut c, Page::Bay, Static, [37., 364., 397., 3.], TIDE, 1.);
+    label(
+        &mut c,
+        Page::Bay,
+        BayTitle,
+        [55., 381.],
+        22.,
+        white,
+        "",
+        false,
+    );
+    label(
+        &mut c,
+        Page::Bay,
+        BayRole,
+        [55., 418.],
+        15.,
+        TIDE,
+        "",
+        false,
+    );
+    label(
+        &mut c,
+        Page::Bay,
+        BayStory,
+        [55., 450.],
+        15.,
+        grey,
+        "",
+        false,
+    );
+    label(
+        &mut c,
+        Page::Bay,
+        Static,
+        [55., 513.],
+        14.,
+        GOLD,
+        "1-0  FRAME    Q  NEXT    W  DEPART",
+        false,
+    );
     use crate::visor;
     glass(&mut c, &mut images, Distress, [0., 0.], visor::distress());
     glass(&mut c, &mut images, Badge, [539., 68.], visor::badge());
@@ -447,16 +501,7 @@ pub fn setup(mut c: Commands, mut images: ResMut<Assets<Image>>) {
         "ACCELERATED   /   CONSOLE",
         true,
     );
-    label(
-        &mut c,
-        Help,
-        Static,
-        [306., 213.],
-        17.,
-        white,
-        "WASD          Move, steer, run along a wall in the air\nSPACE         Jump, air jump or kick off a wall\nSHIFT         Burst in your movement direction\nRMB / E       Hold to grapple; release to sling\nCTRL / C      Slide. Jump while sliding in Slipstream\nLMB           Strike, or throw a held core\nQ / F         Cycle rig / pass core. 1-6 choose a rig\nZ             Focus in Closed Circuit or Free Run\nTAB / ESC     Scoreboard / pause and room details\nPGUP / PGDN   Turn roster or scoreboard pages\n[ ]           Mouse sensitivity\nF2 / F3       Camera movement / HUD\nF9            Save a screenshot",
-        false,
-    );
+    label(&mut c, Help, Controls, [286., 213.], 17., white, "", false);
     label(
         &mut c,
         Help,
@@ -514,7 +559,13 @@ pub fn sync(
     let carrier = g.ball.holder;
     let carrying = carrier == Some(s.local);
     let attacking = carrier.is_some_and(|j| team(j) == side);
-    let charge = g.mode == Mode::Relay && g.ball.charged != Some(side);
+    let driving = g.mode == Mode::Convoy;
+    let bay = driving
+        && me.bay(s.local, g.teams)
+        && me.ride.driver.is_none()
+        && !carrying
+        && me.ride.lost == 0;
+    let charge = g.mode.relay() && g.ball.charged != Some(side);
     let rows = s.front.options(s.selected, s.sensitivity, s.smoothing);
     let waiting = s.screen == Screen::Room;
     let mask = s.client.as_ref().map_or(1, |c| c.peers);
@@ -532,6 +583,7 @@ pub fn sync(
             Page::Pause => s.screen == Screen::Paused,
             Page::Board => board,
             Page::Help => s.hints,
+            Page::Bay => playing && active && !board && bay && me.down <= 0. && !s.hints,
             Page::Message => s.connecting() && playing,
         };
         let display = if visible {
@@ -551,6 +603,11 @@ pub fn sync(
         use Item::*;
         let value = match h.item {
             Static => None,
+            BayTitle=>Some(format!("{:02}   /   {}",me.ride.frame+1,me.ride.spec().name)),
+            BayRole=>Some(format!("{}    /    {}",me.ride.spec().maker,me.ride.spec().role)),
+            BayStory=>Some(wrap(me.ride.spec().story,37)),
+            Controls if driving => Some("WASD         Steer         SHIFT   Boost\nSPACE        Jump or lift in an air frame\nCTRL / C     Brake on wheels, descend in air\nE / RMB      Hold near a crew vehicle to board, release to leave\n1-0 / Q      Choose a frame when stopped in the home bay\nLMB          Use frame rig, or throw your core\nF            Pass core\nZ            Vesper: relay pulse    Weaver: repair pulse\nTAB / ESC    Scoreboard / pause and room details\nPGUP / PGDN  Turn roster or scoreboard pages\n[ ]          Mouse sensitivity\nF2 / F3      Camera movement / HUD\nF9           Save a screenshot".into()),
+            Controls => Some(        "WASD          Move, steer, run along a wall in the air\nSPACE         Jump, air jump or kick off a wall\nSHIFT         Burst in your movement direction\nRMB / E       Hold to grapple; release to sling\nCTRL / C      Slide. Jump while sliding in Slipstream\nLMB           Strike, or throw a held core\nQ / F         Cycle rig / pass core. 1-6 choose a rig\nZ             Focus in Closed Circuit or Free Run\nTAB / ESC     Scoreboard / pause and room details\nPGUP / PGDN   Turn roster or scoreboard pages\n[ ]           Mouse sensitivity\nF2 / F3       Camera movement / HUD\nF9            Save a screenshot".into()),
             Maker if s.front.row == 3 => Some(format!(
                 "{}   /   {}    RIG {:02} OF 06",
                 s.front.rig.title(),
@@ -821,6 +878,10 @@ Settings apply for this session."
             Speed => Some(format!("{:.0}", flat(me.v).length())),
             State => Some(if me.down > 0. {
                 format!("OUT  {:.1}", me.down)
+            } else if driving && me.ride.driver.is_some() {
+                "CREW".into()
+            } else if driving {
+                format!("PODS   {}/4",4-me.ride.lost.count_ones())
             } else if me.wall_running {
                 "WALL RUN".into()
             } else if me.hook.is_some() {
@@ -836,6 +897,8 @@ Settings apply for this session."
             }),
             Gear => Some(if carrying {
                 "CORE   /   LMB PASS".into()
+            } else if driving {
+                me.ride.spec().name.into()
             } else if me.rhythm.wind > 0 {
                 format!("{}  WIND", me.rig.title())
             } else if me.rig.emitter() {
@@ -846,6 +909,16 @@ Settings apply for this session."
                 )
             } else {
                 format!("{}   [Q]", me.rig.title())
+            }),
+            Charges if bay => Some("BAY   /   1-0 OR Q    SELECT".into()),
+            Charges if driving => Some(if me.ride.driver.is_some() {
+                "RELEASE E TO DISEMBARK".into()
+            } else if me.dash_cd > 0. {
+                format!("BOOST   {:.1}s", me.dash_cd)
+            } else if matches!(me.ride.frame, 5 | 9) {
+                "SHIFT BOOST    Z SERVICE".into()
+            } else {
+                "SHIFT BOOST    E BOARD".into()
             }),
             Charges => {
                 let state = |t: f32| {
@@ -981,7 +1054,7 @@ Settings apply for this session."
                         "\nPGUP / PGDN  {}/{}     {}",
                         page + 1,
                         pages,
-                        g.teams.court()
+                        g.field().court()
                     ));
                 }
                 lines.push_str(if s.online() {
