@@ -5,6 +5,8 @@ pub(crate) mod art;
 pub(crate) mod belfry;
 #[path = "brand.rs"]
 pub(crate) mod brand;
+#[path = "chase.rs"]
+pub(crate) mod chase;
 #[path = "deck.rs"]
 pub(crate) mod deck;
 #[path = "dial.rs"]

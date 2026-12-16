@@ -164,6 +164,8 @@ The four road frames have different profiles: Needle crouches under a low visor,
 
 Mistral carries low split skids. Vesper has paired violet signal vanes and Weaver carries the casting shop’s twin repair spools. The chassis leans under steering, braking and landing, but the movement never alters the hit area. Turn off camera motion with **F2** to remove the extra movement.
 
+In the chase camera, a teammate who drives between you and your vehicle fades to a dotted silhouette, including their passenger. The view stays fixed on your aim. The effect never applies to opponents, your vehicle or the core.
+
 Meet the [ten original frames and their workshops](docs/FIELD_GUIDE.md#freight-relay). The server resolves arcade-style vehicle contact. Heavier frames give less ground. Riders do not count as a second vehicle, and a high flier can pass over a ground frame. Scrapes do not drain shields or break modules. The contact proxy is round, so cosmetic fins can still pass through each other. Large matches still need human playtests.
 
 ## Closed Circuit

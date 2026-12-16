@@ -337,6 +337,7 @@ impl Travel {
 }
 
 pub struct Wheel {
+    pub owner: usize,
     pub paint: usize,
     pub frame: usize,
     pub tf: Transform,
@@ -406,6 +407,7 @@ impl Detail {
                 }
                 for axle in 0..layout.axles {
                     self.wheels.push(Wheel {
+                        owner: i,
                         paint: team(i),
                         frame,
                         tf: track.transform(r, layout, axle, sign, body),

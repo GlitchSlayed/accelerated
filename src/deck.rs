@@ -254,6 +254,7 @@ pub fn mount_fleet(
         commands.spawn((
             Chassis,
             Part::Wheel(w),
+            crate::chase::range(0),
             Mesh3d(fleet.wheel(0, 0).clone()),
             MeshMaterial3d(surfaces.enamel.clone()),
             Visibility::Hidden,
@@ -264,6 +265,7 @@ pub fn mount_fleet(
             commands.spawn((
                 Chassis,
                 Part::Vehicle(i, module),
+                crate::chase::range(0),
                 Mesh3d(fleet.get(team(i), 0, module, true).clone()),
                 MeshMaterial3d(surfaces.enamel.clone()),
                 Visibility::Hidden,

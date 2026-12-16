@@ -221,11 +221,7 @@ pub fn setup(
         // through the reticle. Never apply this to the objective, local
         // hands or court. The shadow and simulation use the same entities.
         if matches!(kind, Part::Body(_) | Part::Leg(..) | Part::Rig(..)) {
-            obj.insert(bevy::camera::visibility::VisibilityRange {
-                start_margin: 0.53..0.96,
-                end_margin: 4096.0..4096.0,
-                use_aabb: true,
-            });
+            obj.insert(crate::chase::rider());
         }
         if !lit
             || matches!(
@@ -520,6 +516,7 @@ type Visual<'w> = (
     &'w mut Transform,
     &'w mut Visibility,
     &'w mut Mesh3d,
+    Option<&'w mut bevy::camera::visibility::VisibilityRange>,
 );
 type OrbitCamera<'w> = (&'w mut Transform, &'w mut Projection);
 /// A joining client, local preview, and host all see the same bank stadium.
@@ -567,23 +564,32 @@ pub fn venue(
     }
 }
 
+#[derive(Default)]
+pub struct MotionLayers {
+    animation: crate::kinetics::Animator,
+    springs: crate::fleet::Springs,
+    detail: crate::gear::Detail,
+    cut: crate::chase::Cutaway,
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn sync(
     mut cast: ResMut<crate::stride::Cast>,
     mut s: ResMut<Session>,
     g: Res<Match>,
-    clock: (
-        Res<Time>,
-        Local<crate::kinetics::Animator>,
-        Local<crate::fleet::Springs>,
-        Local<crate::gear::Detail>,
-    ),
+    time: Res<Time>,
+    mut layers: Local<MotionLayers>,
     mut lights: Query<&mut Visibility, (With<Studio>, Without<Part>)>,
     mut cameras: Query<OrbitCamera<'_>, (With<PilotCamera>, Without<Part>)>,
     fleet: Res<crate::fleet::Library>,
     mut pieces: Query<Visual<'_>, Without<PilotCamera>>,
 ) {
-    let (time, mut animation, mut springs, mut detail) = clock;
+    let MotionLayers {
+        animation,
+        springs,
+        detail,
+        cut,
+    } = &mut *layers;
     let dt = if s.strip {
         crate::game::STRIP_JUMP as f32 * accelerated::sim::DT
     } else if s.capture.is_some() {
@@ -659,7 +665,15 @@ pub fn sync(
         if frozen { 0. } else { dt },
     );
     let grip = |sign: f32, attachment: bool| s.camera * motion.pose(sign, attachment);
-    for (part, mut tf, mut vis, mut mesh) in &mut pieces {
+    let levels = cut.sample(
+        &g,
+        local,
+        s.camera.translation,
+        me.p + s.view_offset + Vec3::Y * 0.8,
+        dt,
+        s.view == View::Play && !studio,
+    );
+    for (part, mut tf, mut vis, mut mesh, range) in &mut pieces {
         let next = match *part {
             // A visual response to a replicated burst, never a local hit guess.
             // Airborne strikes and shattered floors use the free-space shock.
@@ -1004,6 +1018,19 @@ pub fn sync(
             }),
         };
         let desired = if let Some(new) = next {
+            if let Some(mut fade) = range {
+                let target = match *part {
+                    Part::Wheel(w) => crate::chase::range(levels[detail.wheels[w].owner]),
+                    Part::Vehicle(i, _) => crate::chase::range(levels[i]),
+                    Part::Body(i) | Part::Leg(i, _) | Part::Rig(i, _) if levels[i] > 0 => {
+                        crate::chase::range(levels[i])
+                    }
+                    _ => crate::chase::rider(),
+                };
+                if *fade != target {
+                    *fade = target;
+                }
+            }
             if *tf != new {
                 *tf = new;
             }
