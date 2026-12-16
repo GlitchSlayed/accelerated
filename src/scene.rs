@@ -18,6 +18,8 @@ use bevy::{
 
 #[derive(Resource, Default)]
 pub struct Still(pub Option<Handle<Image>>);
+#[derive(Resource)]
+pub struct SuitPatina(Handle<Image>);
 #[derive(Component)]
 pub struct PilotCamera;
 #[derive(Component, Clone, Copy)]
@@ -44,7 +46,16 @@ pub fn setup(
     g: Res<Match>,
     s: Res<Session>,
 ) {
+    let metal = images.add(crate::finish::patina(false));
+    commands.insert_resource(SuitPatina(metal.clone()));
+    let cast = materials.add(StandardMaterial {
+        base_color_texture: Some(images.add(crate::finish::patina(true))),
+        perceptual_roughness: 0.89,
+        metallic: 0.08,
+        ..default()
+    });
     let shell = materials.add(StandardMaterial {
+        base_color_texture: Some(metal),
         perceptual_roughness: 0.55,
         metallic: 0.27,
         ..default()
@@ -55,7 +66,7 @@ pub fn setup(
     });
     commands.insert_resource(AmbientLight {
         color: rgb(0xbddcfa),
-        brightness: 610.,
+        brightness: 340.,
         ..default()
     });
     commands.insert_resource(DirectionalLightShadowMap { size: 2048 });
@@ -78,7 +89,7 @@ pub fn setup(
     commands.spawn((
         DirectionalLight {
             color: rgb(0xb8eaff),
-            illuminance: 3100.,
+            illuminance: 6650.,
             shadows_enabled: false,
             ..default()
         },
@@ -123,7 +134,13 @@ pub fn setup(
         let mut obj = commands.spawn((
             kind,
             Mesh3d(h),
-            MeshMaterial3d(if lit { shell.clone() } else { unlit.clone() }),
+            MeshMaterial3d(if matches!(kind, Part::Tile(_)) {
+                cast.clone()
+            } else if lit {
+                shell.clone()
+            } else {
+                unlit.clone()
+            }),
             Transform::default(),
             Visibility::Hidden,
         ));
@@ -185,7 +202,7 @@ fn pose(g: &Match, s: &Session, i: usize) -> Option<Transform> {
         if i != s.local {
             return None;
         }
-        let a = -0.26
+        let a = -0.56
             + 0.065 * s.elapsed.sin()
             + if s.front.panel == crate::front::Panel::Kit {
                 s.front.turn as f32 * std::f32::consts::FRAC_PI_4
@@ -346,7 +363,7 @@ pub fn sync(
                 } else {
                     0.48
                 };
-                base * Transform::from_xyz(sign * 0.149, 0.92, 0.)
+                base * Transform::from_xyz(sign * 0.124, 0.92, 0.)
                     .with_rotation(Quat::from_rotation_x(stride * sign))
             }),
             Part::Rig(i, rig) => poses[i]
@@ -360,12 +377,12 @@ pub fn sync(
                 .map(|base| {
                     if s.lobby() || s.view == View::Kit {
                         return base
-                            * Transform::from_xyz(0.326, 1.12, -0.411)
+                            * Transform::from_xyz(0.269, 1.12, -0.383)
                                 .with_rotation(Quat::from_euler(EulerRot::YXZ, 0.16, -0.12, -2.41))
                                 .with_scale(Vec3::splat(0.83));
                     }
                     let a = g.runners[i].swing * 2.8;
-                    base * Transform::from_xyz(0.337, 1.141, -0.405)
+                    base * Transform::from_xyz(0.269, 1.141, -0.383)
                         .with_rotation(Quat::from_euler(EulerRot::YXZ, -0.21, -0.64 - a, -0.49))
                         .with_scale(Vec3::splat(0.825))
                 }),
@@ -435,12 +452,14 @@ pub fn sync(
 
 /// Rebuild only components whose twelve cosmetic indices changed. Materials are shared
 /// across a runner's pieces; replacing a handle releases the previous cached asset.
+#[allow(clippy::too_many_arguments)]
 pub fn refresh_kit(
     g: Res<Match>,
     s: Res<Session>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut parts: Query<(&Part, &mut Mesh3d, &mut MeshMaterial3d<StandardMaterial>)>,
+    patina: Res<SuitPatina>,
     mut known: Local<[Option<accelerated::equipment::Suit>; ATHLETES]>,
     mut last_local: Local<Option<usize>>,
 ) {
@@ -456,6 +475,7 @@ pub fn refresh_kit(
         *slot = Some(suit);
         let finish = suit.get(11);
         let finish = materials.add(StandardMaterial {
+            base_color_texture: Some(patina.0.clone()),
             metallic: [0.29, 0.1, 0.68][finish],
             perceptual_roughness: [0.41, 0.84, 0.22][finish],
             ..default()

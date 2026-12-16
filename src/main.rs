@@ -15,6 +15,8 @@ mod art;
 #[cfg(feature = "desktop")]
 mod brand;
 #[cfg(feature = "desktop")]
+mod finish;
+#[cfg(feature = "desktop")]
 mod front;
 #[cfg(feature = "desktop")]
 mod game;

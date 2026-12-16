@@ -50,3 +50,19 @@ debug = 0
 
 [profile.test]
 debug = 0
+
+# Short iteration builds: optimize dependencies more heavily than frequently edited game logic.
+[profile.preview]
+inherits = "release"
+incremental = true
+opt-level = 1
+codegen-units = 128
+lto = false
+debug = 0
+strip = "debuginfo"
+
+[profile.preview.package."*"]
+opt-level = 2
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+getrandom = { version = "0.3.3", features = ["wasm_js"] }

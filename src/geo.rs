@@ -35,6 +35,21 @@ pub struct Model {
 }
 impl Model {
     pub fn finish(self) -> Mesh {
+        let uv: Vec<[f32; 2]> = self
+            .pos
+            .iter()
+            .zip(&self.nor)
+            .map(|(&[x, y, z], n)| {
+                let n = Vec3::from(*n).abs();
+                if n.y > n.x.max(n.z) {
+                    [x, z]
+                } else if n.x > n.z {
+                    [z, y]
+                } else {
+                    [x, y]
+                }
+            })
+            .collect();
         Mesh::new(
             PrimitiveTopology::TriangleList,
             RenderAssetUsages::RENDER_WORLD,
@@ -42,6 +57,7 @@ impl Model {
         .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, self.pos)
         .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, self.nor)
         .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, self.col)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uv)
     }
     pub fn add(&mut self, other: Model, at: Vec3, rot: Quat, scale: Vec3) {
         self.pos.extend(
@@ -203,6 +219,71 @@ impl Model {
                     self.face(&quad, c, col, gain * shade);
                 }
             }
+        }
+    }
+}
+
+/// Cross-sections in (height, horizontal radius, depth radius, fore/aft offset).
+/// The exponent blends a sewn round sleeve into a hard, square shoulder casting.
+impl Model {
+    pub fn loft(&mut self, at: Vec3, cuts: &[[f32; 4]], exponent: f32, color: u32) {
+        const SECTIONS: usize = 28;
+        let point = |[y, x, z, dz]: [f32; 4], i: usize| {
+            let a = TAU * (i % SECTIONS) as f32 / SECTIONS as f32;
+            let round = |x: f32| x.signum() * x.abs().powf(exponent);
+            at + v(x * round(a.cos()), y, z * round(a.sin()) + dz)
+        };
+        let inside = |[y, _, _, z]: [f32; 4]| at + v(0., y, z);
+        let bottom = cuts[0];
+        let top = cuts[cuts.len() - 1];
+        let mid = inside(bottom).lerp(inside(top), 0.5);
+        let mut previous: [Vec3; SECTIONS] = std::array::from_fn(|i| point(bottom, i));
+        self.face(&previous, mid, color, 0.59);
+        for w in cuts.windows(2) {
+            let next: [Vec3; SECTIONS] = std::array::from_fn(|i| point(w[1], i));
+            let center = inside(w[0]).lerp(inside(w[1]), 0.5);
+            let y = (w[1][0] - bottom[0]) / (top[0] - bottom[0]);
+            let light = 0.68 + 0.38 * y;
+            for i in 0..SECTIONS {
+                let j = (i + 1) % SECTIONS;
+                self.face(
+                    &[previous[i], previous[j], next[j], next[i]],
+                    center,
+                    color,
+                    light,
+                );
+            }
+            previous = next;
+        }
+        self.face(&previous, mid, color, 1.14);
+    }
+    pub fn contour(&mut self, at: Vec3, size: Vec3, color: u32) {
+        let [x, y, z] = (size * 0.5).to_array();
+        let sections = [
+            (-1., 0.65),
+            (-0.93, 0.85),
+            (-0.74, 0.96),
+            (-0.38, 1.),
+            (0.53, 1.),
+            (0.79, 0.95),
+            (0.95, 0.83),
+            (1., 0.70),
+        ];
+        self.loft(
+            at,
+            &sections.map(|(h, k)| [h * y, k * x, k * z, 0.]),
+            0.58,
+            color,
+        );
+    }
+    /// Adjust cosmetic proportions without changing the shared gameplay capsule.
+    pub fn tailor(&mut self) {
+        for (p, n) in self.pos.iter_mut().zip(&mut self.nor) {
+            let neck = ((p[1] - 1.50) * 24.).clamp(0., 1.);
+            let scale = v(0.81 - 0.055 * neck, 1. - 0.18 * neck, 0.91 - 0.145 * neck);
+            let pivot = v(0., 1.50, -0.02);
+            *p = ((Vec3::from(*p) - pivot) * scale + pivot).to_array();
+            *n = (Vec3::from(*n) / scale).normalize_or_zero().to_array();
         }
     }
 }

@@ -12,9 +12,9 @@ The first court is a systems test: one rules engine handles bot matches, a playe
 
 ## Next playable milestones
 
-1. Replace the blockout proportions with layered, higher-detail armor. Use worn steel, monumental cast concrete and saturated route lights. Keep the render detail separate from the simple collision model. Test close, mid and distant detail levels against real hardware before setting performance targets.
+1. Continue the first shaped-shell and procedural material pass. Aim for realistic proportions, layered salvaged armor, worn steel, monumental cast concrete and saturated route lights. Keep the render detail separate from the simple collision model. Test close, mid and distant detail levels against real hardware before setting performance targets.
 2. Build a bigger vehicle court with a dedicated relay ruleset, modular vehicle damage and a range of distinct ground and air roles. Keep the standard foot-only playlists available.
-3. Playtest the network under real-world conditions. Track prediction spikes and late input, test multiple screen sizes and investigate congestion control and matchmaking only once direct rooms feel right.
+3. Expand balanced teams from one to 64 per side. Three per side is the first playable preset, not the design ceiling. Measure interest management, packet size, server tick budget and load before declaring large matches ready. Playtest the network under real-world conditions. Track prediction spikes and late input, test multiple screen sizes and investigate congestion control and matchmaking only once direct rooms feel right.
 4. Improve collision edges and grapple feedback, then add another arena, custom match options, spectator controls and replays. Test hardware controllers, headphones, core visibility, photo sensitivity and non-color team cues before a broad release.
 
 No dates, public relay service, ranked ladder or licensing change are promised.

@@ -2,7 +2,7 @@
 
 **A 3v3 momentum sport in a breakable sky arena.** Run the wall. Rip the floor out of the chase lane. Carry the core across the far gate before the other side rebuilds.
 
-[![Arena checks](https://github.com/GlitchSlayed/accelerated/actions/workflows/arena.yml/badge.svg)](https://github.com/GlitchSlayed/accelerated/actions/workflows/arena.yml) · [Network design](docs/NETWORK.md) · [Development plan](docs/ROADMAP.md) · [All rights reserved](LICENSE)
+[![Arena checks](https://github.com/GlitchSlayed/accelerated/actions/workflows/arena.yml/badge.svg)](https://github.com/GlitchSlayed/accelerated/actions/workflows/arena.yml) · [Development builds](docs/PREVIEWS.md) · [Network design](docs/NETWORK.md) · [Development plan](docs/ROADMAP.md) · [All rights reserved](LICENSE)
 
 ![Orbitbreak: a first-person view from the Tide approach with a Pulse rig and the core ahead](docs/media/orbitbreak.png)
 
@@ -12,7 +12,7 @@
 
 This is a **playable prototype**, not a finished game. There is one arena, solo practice, local bot play, and direct-connect multiplayer for a group of up to six. No account or dedicated hosting is required to play on a LAN.
 
-Install a current stable Rust toolchain (1.88 or newer), Git and a working graphics driver. On Linux, install the native development packages first:
+For an unsigned desktop build, see [Development previews](docs/PREVIEWS.md). For source builds, install a current stable Rust toolchain (1.88 or newer), Git and a working graphics driver. On Linux, install the native development packages first:
 
 ```sh
 # Fedora
@@ -25,7 +25,7 @@ sudo apt install build-essential pkg-config libasound2-dev libudev-dev libx11-de
 ```sh
 git clone https://github.com/GlitchSlayed/accelerated.git
 cd accelerated
-cargo run --release --locked
+cargo run --profile preview --locked
 ```
 
 Select **Quick play** to begin. Tide attacks the orange gate, Ember attacks the turquoise one. Scoop up the gold core by getting close, then carry it through the opening. Throwing the core through a gate does **not** score. First to five wins; a tie at five minutes goes to sudden death.

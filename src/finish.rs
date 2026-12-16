@@ -1,0 +1,308 @@
+//! Local close-up details. These surfaces are decorative, never simulation geometry.
+use crate::{
+    art::{signal, trim},
+    geo::*,
+};
+use accelerated::{equipment::Suit, sim::Rig};
+use bevy::prelude::*;
+use std::f32::consts::TAU;
+
+const WEB: u32 = 0x34403e;
+const WORN: u32 = 0x807760;
+const LINER: u32 = 0x151e20;
+const ALLOY: u32 = 0x78898c;
+pub fn armor(m: &mut Model, side: usize, kit: Suit) {
+    let c = signal(side, kit);
+    let edge = trim(kit);
+    // Overlapping waist plates with bellows behind the exposed side tabs.
+    for i in 0..4 {
+        let y = 0.968 + 0.046 * i as f32;
+        m.contour(
+            v(0., y, -0.112),
+            v(0.269 + 0.016 * i as f32, 0.061, 0.158),
+            if i % 2 == 0 { WEB } else { 0x495755 },
+        );
+        m.bar(v(-0.048, y, -0.193), v(0.048, y, -0.193), 0.009, INK);
+    }
+    m.contour(v(0., 0.917, -0.179), v(0.124, 0.103, 0.073), WORN);
+    m.contour(v(0., 0.914, -0.209), v(0.091, 0.06, 0.035), LINER);
+    m.glow(v(-0.029, 0.914, -0.229), v(0.032, 0.914, -0.229), 0.009, c);
+    // Vented chin guard. Keep the upward sight line clear on each optical family.
+    for i in -3..=3 {
+        let x = 0.017 * i as f32;
+        m.beam(
+            v(x * 0.77, 1.563, -0.335),
+            v(x, 1.615, -0.336),
+            0.010,
+            0.008,
+            BLACK,
+            1.,
+        );
+    }
+    for f in [-1., 1.] {
+        let p = |x: f32, y: f32, z: f32| v(x * f, y, z);
+        m.contour(p(0.142, 1.633, -0.263), v(0.071, 0.082, 0.065), LINER);
+        m.ring(p(0.142, 1.632, -0.297), Vec3::Z, 0.025, 0.009, ALLOY, 1.);
+        m.orb(p(0.142, 1.632, -0.302), 0.012, 6, c, 2.8);
+        m.beam(
+            p(0.013, 1.793, -0.325),
+            p(0.139, 1.787, -0.309),
+            0.015,
+            0.021,
+            edge,
+            1.,
+        );
+        m.beam(
+            p(0.022, 1.888, -0.184),
+            p(0.059, 1.841, -0.289),
+            0.027,
+            0.04,
+            SLATE,
+            1.,
+        );
+        for i in 0..4 {
+            let x = 0.077 + 0.022 * i as f32;
+            m.bar(
+                p(x, 1.873 - 0.012 * i as f32, -0.179),
+                p(x, 1.811, -0.274),
+                0.011,
+                INK,
+            );
+        }
+        // A crest of open collars around the neck.
+        m.beam(
+            p(0.165, 1.489, -0.185),
+            p(0.298, 1.548, 0.026),
+            0.054,
+            0.063,
+            WEB,
+            1.,
+        );
+        m.beam(
+            p(0.169, 1.516, -0.193),
+            p(0.298, 1.574, 0.025),
+            0.045,
+            0.019,
+            ALLOY,
+            1.,
+        );
+        let strap = p(0.281, 1.478, -0.155);
+        m.beam(strap, p(0.206, 1.274, -0.216), 0.062, 0.035, WEB, 1.);
+        m.contour(p(0.248, 1.391, -0.196), v(0.086, 0.058, 0.054), WORN);
+        m.contour(p(0.248, 1.392, -0.222), v(0.059, 0.031, 0.026), INK);
+        for k in 0..3 {
+            let y = 1.156 + 0.028 * k as f32;
+            m.beam(
+                p(0.061, y, -0.205),
+                p(0.182, y + 0.043, -0.182),
+                0.018,
+                0.027,
+                SLATE,
+                1.,
+            );
+        }
+        m.bar(
+            p(0.033, 1.428, -0.237),
+            p(0.127, 1.446, -0.223),
+            0.009,
+            BONE,
+        );
+        for j in 0..2 {
+            let x = 0.124 + 0.119 * j as f32;
+            let z = -0.149 + 0.052 * j as f32;
+            m.contour(p(x, 0.916, z), v(0.111, 0.174, 0.131), WEB);
+            m.contour(p(x, 0.957, z - 0.037), v(0.119, 0.075, 0.094), 0x4e5650);
+            m.bar(p(x, 0.948, z - 0.083), p(x, 0.87, z - 0.063), 0.018, LINER);
+            m.orb(p(x, 0.947, z - 0.082), 0.012, 5, WORN, 1.);
+        }
+        m.contour(p(0.37, 1.381, -0.193), v(0.133, 0.121, 0.051), WEB);
+        for i in 0..3 {
+            let h = 1.353 + 0.026 * i as f32;
+            m.beam(
+                p(0.328, h, -0.221),
+                p(0.407, h + 0.014, -0.222),
+                0.01,
+                0.009,
+                if i == 2 { c } else { ALLOY },
+                1.,
+            );
+        }
+        m.contour(p(0.416, 1.214, -0.009), v(0.181, 0.199, 0.217), WEB);
+        m.ring(p(0.526, 1.091, -0.022), Vec3::X, 0.071, 0.022, ALLOY, 1.);
+        for k in 0..4 {
+            let x = 0.267 + 0.042 * k as f32;
+            m.contour(p(x, 1.123, -0.481), v(0.041, 0.092, 0.071), SLATE);
+            m.contour(p(x, 1.151, -0.512), v(0.037, 0.041, 0.031), ALLOY);
+            m.bar(
+                p(x - 0.014, 1.11, -0.515),
+                p(x + 0.014, 1.11, -0.515),
+                0.006,
+                BLACK,
+            );
+        }
+        m.contour(p(0.261, 1.133, -0.423), v(0.075, 0.115, 0.082), LINER);
+        m.bar(p(0.214, 1.276, 0.277), p(0.198, 1.453, 0.34), 0.041, ALLOY);
+    }
+}
+
+pub fn boot(m: &mut Model, side: usize, s: f32, kit: Suit) {
+    let p = |x: f32, y: f32, z: f32| v(x * s, y, z);
+    m.contour(p(0., -0.174, -0.02), v(0.204, 0.349, 0.248), WEB);
+    m.contour(p(0., -0.195, -0.125), v(0.147, 0.191, 0.084), shell(side));
+    for k in 0..3 {
+        let y = -0.124 - k as f32 * 0.027;
+        m.beam(
+            p(0.049, y, -0.165),
+            p(-0.044, y - 0.016, -0.166),
+            0.012,
+            0.018,
+            LINER,
+            1.,
+        );
+    }
+    m.contour(p(0., -0.397, -0.192), v(0.183, 0.141, 0.092), SLATE);
+    m.contour(p(0., -0.402, -0.221), v(0.128, 0.097, 0.059), trim(kit));
+    m.bar(
+        p(0.04, -0.403, -0.252),
+        p(-0.036, -0.403, -0.252),
+        0.013,
+        INK,
+    );
+    m.contour(p(0., -0.636, -0.005), v(0.165, 0.244, 0.211), WEB);
+    for i in 0..4 {
+        let y = -0.597 - 0.032 * i as f32;
+        m.contour(p(0., y, -0.092), v(0.142, 0.028, 0.051), SLATE);
+    }
+    m.contour(p(0., -0.829, -0.207), v(0.211, 0.112, 0.136), LINER);
+    m.contour(p(0., -0.818, -0.187), v(0.19, 0.108, 0.143), STEEL);
+    for i in 0..6 {
+        m.panel(
+            p(0., -0.888, -0.232 + 0.071 * i as f32),
+            v(0.214, 0.045, 0.034),
+            LINER,
+        );
+    }
+}
+pub fn cuff(m: &mut Model, side: usize, s: f32, kit: Suit) {
+    for i in 0..5 {
+        let z = 0.101 + 0.027 * i as f32;
+        m.contour(
+            v(0.081 * s, 0.007, z),
+            v(0.033, 0.093, 0.022),
+            if i == 4 { shell(side) } else { WEB },
+        );
+    }
+    for k in 0..4 {
+        m.contour(
+            v(-0.004 * s, 0.068 - 0.042 * k as f32, -0.066),
+            v(0.071, 0.036, 0.053),
+            trim(kit),
+        );
+    }
+    m.ring(v(-0.081 * s, 0.02, 0.216), Vec3::X, 0.046, 0.015, WORN, 1.);
+}
+pub fn tool(m: &mut Model, side: usize, rig: Rig) {
+    for f in [-1., 1.] {
+        let p = v(0.244 * f, 0.808, -0.071);
+        if rig == Rig::Pulse {
+            for i in 0..14 {
+                let a = i as f32 * TAU / 14.;
+                let d = v(0., a.sin(), a.cos());
+                m.arc(
+                    p,
+                    Vec3::X,
+                    0.254,
+                    0.054,
+                    0.047,
+                    [a, a + 0.36],
+                    7,
+                    if i % 3 == 0 { shell(side) } else { ALLOY },
+                    1.,
+                );
+                m.orb(p + d * 0.253 + Vec3::X * 0.023 * f, 0.015, 5, LINER, 1.);
+            }
+            m.ring(p, Vec3::X, 0.213, 0.01, accent(side), 3.);
+        } else {
+            for i in 0..7 {
+                let a = i as f32 * 0.345 - 1.2;
+                m.arc(
+                    v(f * 0.036, 0.731, 0.128),
+                    Vec3::X,
+                    0.509,
+                    0.016,
+                    0.018,
+                    [a, a + 0.28],
+                    9,
+                    SLATE,
+                    1.,
+                );
+            }
+        }
+    }
+}
+
+/// Tileable value noise with steel grain, aggregate pits and broad water stains.
+/// Albedo only. The generated texture is shared by every panel of the same type.
+pub fn patina(concrete: bool) -> Image {
+    use bevy::{
+        asset::RenderAssetUsages,
+        image::{ImageAddressMode, ImageFilterMode, ImageSampler, ImageSamplerDescriptor},
+        render::render_resource::{Extent3d, TextureDimension, TextureFormat},
+    };
+    const N: usize = 512;
+    let sample = |a: usize, b: usize| {
+        let mut h = (a as u32).wrapping_mul(731_123) ^ (b as u32).wrapping_mul(12_169_429);
+        h = (h ^ (h >> 16)).wrapping_mul(0x7feb352d);
+        h = (h ^ (h >> 15)).wrapping_mul(0x846ca68b);
+        ((h ^ (h >> 16)) & 65535) as f32 / 65535.
+    };
+    let mut data = Vec::with_capacity(N * N * 4);
+    for y in 0..N {
+        for x in 0..N {
+            let noise = |unit: usize| {
+                let (a, b) = (x / unit, y / unit);
+                let (p, q) = (
+                    (x % unit) as f32 / unit as f32,
+                    (y % unit) as f32 / unit as f32,
+                );
+                let at = |i, j| sample(i % (N / unit), j % (N / unit));
+                let l = at(a, b) * (1. - p) + at(a + 1, b) * p;
+                let r = at(a, b + 1) * (1. - p) + at(a + 1, b + 1) * p;
+                l * (1. - q) + r * q
+            };
+            let fleck = sample(x, y);
+            let n = if concrete {
+                218. + 33. * (fleck - 0.5)
+                    + 25. * (noise(16) - 0.5)
+                    + 26. * (noise(128) - 0.5)
+                    + 13. * (noise(4) - 0.5)
+                    - if fleck < 0.036 { 58. } else { 0. }
+            } else {
+                235. + 24. * (fleck - 0.5)
+                    + 13. * (noise(32) - 0.5)
+                    + 13. * (sample(x / 46, y) - 0.5)
+                    - if fleck < 0.008 { 47. } else { 0. }
+            } as u8;
+            data.extend_from_slice(&[n, n, n, 255]);
+        }
+    }
+    let mut img = Image::new(
+        Extent3d {
+            width: N as u32,
+            height: N as u32,
+            depth_or_array_layers: 1,
+        },
+        TextureDimension::D2,
+        data,
+        TextureFormat::Rgba8UnormSrgb,
+        RenderAssetUsages::RENDER_WORLD,
+    );
+    img.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor {
+        address_mode_u: ImageAddressMode::Repeat,
+        address_mode_v: ImageAddressMode::Repeat,
+        min_filter: ImageFilterMode::Linear,
+        mag_filter: ImageFilterMode::Linear,
+        ..default()
+    });
+    img
+}
