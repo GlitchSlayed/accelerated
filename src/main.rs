@@ -1,4 +1,5 @@
 use accelerated::{
+    format::Teams,
     network::{Client, Invite, PORT, Server},
     sim::{DT, Match, Mode},
 };
@@ -36,11 +37,12 @@ const HELP: &str = "Accelerated // Orbitbreak
   accelerated --join IP:PORT#CODE        Join a friend's room
   accelerated --server                  Run a headless room
   accelerated --bot IP:PORT#CODE        Join as a headless test player
-  accelerated --simulate                Run a match with six bots, without graphics
+  accelerated --simulate                Run a bot match, without graphics
   accelerated --demo                    Watch a live local game
   accelerated --capture PATH.png        Render a single local demo frame and exit
 
 Options:
+  --team-size N                          1 to 64 per side (default: 3)
   --mode break|relay|slip|free          Free Run is solo only
   --bind IP:PORT                         Default 0.0.0.0:38130 for --host and --server
   --seconds N                            Limit --bot or --simulate duration
@@ -48,6 +50,7 @@ Options:
   --tick N                               Advance a capture to simulation tick N";
 #[derive(Default)]
 struct Options {
+    teams: Teams,
     mode: Mode,
     bind: Option<SocketAddr>,
     headless: bool,
@@ -83,6 +86,13 @@ impl Options {
                         "free" => Mode::Practice,
                         _ => return Err("Unknown mode. Choose break, relay, slip, or free.".into()),
                     }
+                }
+                "--team-size" => {
+                    opt.teams = arg()?
+                        .parse()
+                        .ok()
+                        .and_then(Teams::new)
+                        .ok_or("Choose 1 to 64 players per team.")?
                 }
                 "--host" => opt.host = true,
                 "--server" => opt.headless = true,
@@ -160,8 +170,12 @@ fn main() -> ExitCode {
 }
 fn run(options: Options) -> io::Result<()> {
     if options.headless {
-        let server = Server::bind(options.address(), options.mode)?;
-        println!("{}  |  120 Hz  |  6 slots", options.mode.title());
+        let server = Server::with_teams(options.address(), options.mode, options.teams)?;
+        println!(
+            "{}  |  120 Hz  |  {} slots",
+            options.mode.title(),
+            options.teams.slots()
+        );
         println!("Join: {}", server.invite().advertised().as_text());
         println!("Share only with your group. Press Ctrl+C to stop.");
         return server.run(&AtomicBool::new(false));
@@ -171,7 +185,7 @@ fn run(options: Options) -> io::Result<()> {
         return bot(invite, options.seconds.unwrap_or(15));
     }
     if options.sim {
-        let mut g = Match::new(options.mode);
+        let mut g = Match::with_teams(options.mode, options.teams);
         let start = Instant::now();
         for _ in 0..(options.seconds.unwrap_or(120) * 120) {
             g.tick_play(None);
@@ -182,8 +196,9 @@ fn run(options: Options) -> io::Result<()> {
         let tags: u32 = g.stats.iter().map(|x| x.tags as u32).sum();
         let breaks: u32 = g.stats.iter().map(|x| x.changes as u32).sum();
         println!(
-            "{} ticks={} score={}:{} tags={} fractures={} elapsed_ms={}",
+            "{} seats={} ticks={} score={}:{} tags={} fractures={} elapsed_ms={}",
             g.mode.title(),
+            g.count(),
             g.tick,
             g.score[0],
             g.score[1],

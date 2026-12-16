@@ -378,7 +378,7 @@ pub fn setup(mut c: Commands, mut images: ResMut<Assets<Image>>) {
         [306., 213.],
         17.,
         white,
-        "WASD          Move, steer, run along a wall in the air\nSPACE         Jump, air jump or kick off a wall\nSHIFT         Burst in your movement direction\nRMB / E       Hold to grapple; release to sling\nCTRL / C      Slide. Jump while sliding in Slipstream\nLMB           Strike, or throw a held core\nQ / F         Change rig / pass the core\nTAB / ESC     Scoreboard / pause and room details\n[ ]           Mouse sensitivity\nF2 / F3       Camera movement / HUD\nF9            Save a screenshot",
+        "WASD          Move, steer, run along a wall in the air\nSPACE         Jump, air jump or kick off a wall\nSHIFT         Burst in your movement direction\nRMB / E       Hold to grapple; release to sling\nCTRL / C      Slide. Jump while sliding in Slipstream\nLMB           Strike, or throw a held core\nQ / F         Change rig / pass the core\nTAB / ESC     Scoreboard / pause and room details\nPGUP / PGDN   Turn roster or scoreboard pages\n[ ]           Mouse sensitivity\nF2 / F3       Camera movement / HUD\nF9            Save a screenshot",
         false,
     );
     label(
@@ -439,6 +439,9 @@ pub fn sync(
     let rows = s.front.options(s.selected, s.sensitivity, s.smoothing);
     let waiting = s.screen == Screen::Room;
     let mask = s.client.as_ref().map_or(1, |c| c.peers);
+    let pages = g.count().div_ceil(6);
+    let page = s.front.page % pages;
+    let page_start = page * 6;
     let board = playing && (s.scores || g.winner.is_some());
     let active = s.hud && s.view != View::Kit && !s.connecting();
     for (h, mut node, text, color, bg) in &mut widgets {
@@ -491,7 +494,17 @@ pub fn sync(
             } else if waiting {
                 "ROOM  /  ASSEMBLING".into()
             } else {
-                format!("{}    /    {}", s.front.title(), s.selected.title())
+                if s.selected == accelerated::sim::Mode::Practice {
+                    format!("{}  /  FREE RUN", s.front.title())
+                } else {
+                    format!(
+                        "{} / {} / {}v{}",
+                        s.front.title(),
+                        s.selected.title(),
+                        g.teams.size(),
+                        g.teams.size()
+                    )
+                }
             }),
             Menu(i) => {
                 let k = i as usize;
@@ -532,8 +545,13 @@ pub fn sync(
                     })
                 }
             }
-            PartyHead => Some(format!("ROSTER      {} / 6", mask.count_ones())),
+            PartyHead => Some(format!("ROSTER   {} / {}", mask.count_ones(), g.count())),
             PartySeat(i) => {
+                let i = i + page_start;
+                if i >= g.count() {
+                    node.display = Display::None;
+                    continue;
+                }
                 let human = mask & (1 << i) != 0;
                 col = if human { accent(team(i)) } else { 0x96a9bb };
                 let occupant = if human && i == s.local {
@@ -547,11 +565,12 @@ pub fn sync(
                 };
                 Some(format!(
                     "{:<6}{}  {}",
-                    if i < 3 { "TIDE" } else { "EMBER" },
-                    i % 3 + 1,
+                    if team(i) == 0 { "TIDE" } else { "EMBER" },
+                    i / 2 + 1,
                     occupant
                 ))
             }
+            PartyStatus if pages > 1 => Some(format!("PGUP/DN   {}/{}", page + 1, pages)),
             PartyStatus => Some(
                 s.client
                     .as_ref()
@@ -596,7 +615,7 @@ Settings apply for this session."
                 if waiting {
                     "Online  /  Rooms are invite-only"
                 } else {
-                    "H  HOST     J  JOIN     1 - 4  PLAYLIST"
+                    "H HOST   J JOIN   LEFT/RIGHT TEAM SIZE"
                 }
                 .into(),
             ),
@@ -691,8 +710,9 @@ Settings apply for this session."
             )),
             Network => Some(if let Some(c) = &s.client {
                 format!(
-                    "{} / 6   {:03.0} ms    TAB  STATS",
+                    "{} / {}   {:03.0} ms    TAB  STATS",
                     c.peers.count_ones(),
+                    g.count(),
                     c.rtt_ms
                 )
             } else if s.demo {
@@ -775,17 +795,32 @@ Settings apply for this session."
             ),
             Table => {
                 let mut lines = String::from("    RUNNER        GATE  TAG  STRIP  PASS  BREAK\n\n");
-                for (i, st) in g.stats.iter().enumerate().take(g.count()) {
+                for (i, st) in g
+                    .stats
+                    .iter()
+                    .enumerate()
+                    .take(g.count())
+                    .skip(page_start)
+                    .take(6)
+                {
                     lines.push_str(&format!(
                         "{}   {:<8} {:>2}    {:>3}   {:>3}   {:>3}   {:>3}   {:>3}\n",
                         if i == s.local { ">" } else { " " },
-                        if i < 3 { "TIDE" } else { "EMBER" },
-                        i % 3 + 1,
+                        if team(i) == 0 { "TIDE" } else { "EMBER" },
+                        i / 2 + 1,
                         st.scores,
                         st.tags,
                         st.takeaways,
                         st.passes,
                         st.changes
+                    ));
+                }
+                if pages > 1 {
+                    lines.push_str(&format!(
+                        "\nPGUP / PGDN  {}/{}     {}",
+                        page + 1,
+                        pages,
+                        g.teams.court()
                     ));
                 }
                 lines.push_str(if s.online() {

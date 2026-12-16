@@ -52,9 +52,9 @@ fn side_relay_must_be_visited_before_breaching() {
 fn phase_charge_is_lost_on_turnover() {
     let mut g = Match::new(Mode::Relay);
     g.ball.charged = Some(0);
-    g.runners[3].p = Vec3::ZERO;
-    g.tick_inputs([Some(still()); 6]);
-    assert_eq!(g.ball.holder, Some(3));
+    g.runners[1].p = Vec3::ZERO;
+    g.tick_inputs([Some(still()); accelerated::sim::ATHLETES]);
+    assert_eq!(g.ball.holder, Some(1));
     assert_eq!(g.ball.charged, None);
 }
 #[test]

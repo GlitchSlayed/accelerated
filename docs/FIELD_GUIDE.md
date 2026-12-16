@@ -28,3 +28,7 @@ The **Dawn Union** made a promise to the families on the first rescue train: eve
 **Kiln Four** casts porcelain in the old heat district. **Aster Works** still uses the curves of the departure halls. **East Loom** keeps paper tickets and cloth banners alive. **Sign Office** owns neither a factory nor a team; its two archivists remember what the marks mean.
 
 Each of the [36 catalog entries](../src/equipment.rs) carries its own maker and incident in the Equipment screen. A part cannot be added through the catalog constructor without both. Family, color and finish are independent of allegiance. Choosing one changes no match statistic.
+
+## The other shifts
+
+The **Spur** is a dead-end service platform where two couriers learned to trade the core. **Aerostat** is the original six-seat transfer. **Exchange** uses the width of the old ticket concourse. **Viaduct** follows the footprint of a freight bridge. **Causeway** was widened to land the night evacuation train. **Terminus** commemorates the full muster: sixty-four runners on each side of a gap, all waiting for the signal. These names mark different scales of the same reconstruction.

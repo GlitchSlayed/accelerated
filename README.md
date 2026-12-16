@@ -1,6 +1,6 @@
 # Accelerated
 
-**A 3v3 momentum sport in a breakable sky arena.** Run the wall. Rip the floor out of the chase lane. Carry the core across the far gate before the other side rebuilds.
+**A momentum sport in a breakable sky arena.** Run the wall. Rip the floor out of the chase lane. Carry the core across the far gate before the other side rebuilds.
 
 [![Arena checks](https://github.com/GlitchSlayed/accelerated/actions/workflows/arena.yml/badge.svg)](https://github.com/GlitchSlayed/accelerated/actions/workflows/arena.yml) · [Development builds](docs/PREVIEWS.md) · [Network design](docs/NETWORK.md) · [Development plan](docs/ROADMAP.md) · [All rights reserved](LICENSE)
 
@@ -10,7 +10,7 @@
 
 ## First match
 
-This is a **playable prototype**, not a finished game. There is one arena, solo practice, local bot play, and direct-connect multiplayer for a group of up to six. No account or dedicated hosting is required to play on a LAN.
+This is a **playable prototype**, not a finished game. Play solo practice, local bot matches or direct-connect multiplayer. **3v3 is the default, not the limit.** Balanced teams can range from 1v1 to experimental 64v64. Large rooms have been load-tested on one machine, not over the internet. No account or dedicated hosting is required to play on a LAN.
 
 For an unsigned desktop build, see [Development previews](docs/PREVIEWS.md). For source builds, install a current stable Rust toolchain (1.88 or newer), Git and a working graphics driver. On Linux, install the native development packages first:
 
@@ -39,6 +39,14 @@ Select **Quick play** to begin. Tide attacks the orange gate, Ember attacks the 
 
 ![The Dispatch menu, player showcase and party seats rendered by Bevy](docs/media/dispatch.png)
 
+## Pick a team size
+
+Use **Left / Right** on Dispatch, Playlists or Create Room to cycle 1, 2, 3, 4, 8, 16, 32 or 64 per side. For an exact count, pass `--team-size 11` (or any value from 1 to 64). Free Run stays solo. **Page Up / Down** turns roster and scoreboard pages. The host chooses the size; everyone joining receives it automatically.
+
+The court scales from a short duel to a 115.2 × 192 metre crossing. The same 136 structural pieces stretch with the court, so these are scale variants, not six distinct level designs. Large-match pacing and bot distribution still need playtesting.
+
+![Terminus, a 64v64 bot simulation captured at tick 62](docs/media/terminus.png)
+
 ## Build your Accelerated
 
 Open **Equipment**. Change the category and part with the left and right arrows, then rotate the preview with **A / D**. Start with Kite, Latch or Wisp, or combine any of the 36 pieces across 12 slots. Every entry has a maker and a story. A Quiet Hours courier can wear a Harbor Nine deckhand’s helmet, an East Loom pennant and the polished metal of Aster Works.
@@ -59,13 +67,13 @@ The default port is **38130/UDP**. Use a LAN or a trusted private network. If th
 
 ```sh
 # Dedicated room without desktop graphics. Starts playing when the first client connects.
-cargo run --release --locked --no-default-features -- --server --mode relay
+cargo run --profile preview --locked --no-default-features -- --server --mode relay --team-size 8
 
 # Direct desktop join. Replace the entire example with the server's printed invite.
 cargo run --release --locked -- --join "IP:PORT#ROOMCODE"
 
 # A listen host that also plays
-cargo run --release --locked -- --host --mode slip
+cargo run --profile preview --locked -- --host --mode slip --team-size 4
 ```
 
 The host owns movement, hits, scoring and the 136-panel arena. Local movement uses prediction and input replay; remote motion is interpolated. [Protocol, tests and limitations](docs/NETWORK.md).
@@ -107,7 +115,7 @@ cargo run --locked -- --demo
 cargo run --locked -- --capture frame.png --view play --tick 97
 ```
 
-The desktop has been compiled and frames captured offscreen using software Vulkan. Automated tests exercise movement, destruction, scoring, room launch, bad invites, capacity and packet loss. A dedicated local server has been exercised with two separate bot clients. Wide-area latency, controller hardware and real sound output still need playtesting. The software renderer is not a frame-rate benchmark.
+The desktop has been compiled and frames captured offscreen using software Vulkan. Automated tests exercise movement, destruction, scoring, room launch, bad invites, capacity and packet loss. A dedicated local server has been exercised with two separate bot processes and a [128-client loopback workload](docs/NETWORK.md#large-rooms). Wide-area latency, controller hardware and real sound output still need playtesting. The software renderer is not a frame-rate benchmark.
 
 ## Rights
 

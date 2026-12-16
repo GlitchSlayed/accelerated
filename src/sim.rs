@@ -1,11 +1,12 @@
 //! Fixed-step play model. All positions are in metres, Y is up, Home attacks along -Z.
+use crate::format::{MAX_TEAM, Teams};
 use bevy::prelude::*;
 
 pub const HZ: f32 = 120.0;
 pub const DT: f32 = 1.0 / HZ;
 pub const HALF_X: f32 = 18.0;
 pub const HALF_Z: f32 = 30.0;
-pub const ATHLETES: usize = 6;
+pub const ATHLETES: usize = 2 * MAX_TEAM;
 pub const GOAL_Z: f32 = 26.5;
 pub const CORE: Vec3 = Vec3::new(0., 1., 0.);
 pub const WIN: u8 = 5;
@@ -65,14 +66,10 @@ pub fn attack(team: usize) -> f32 {
     if team == 0 { -1. } else { 1. }
 }
 pub fn team(i: usize) -> usize {
-    i / 3
+    i & 1
 }
 pub fn spawn_point(i: usize) -> Vec3 {
-    Vec3::new(
-        [0., -7., 7.][i % 3] * -attack(team(i)),
-        0.02,
-        -attack(team(i)) * (21.0 + (i % 3) as f32 * 1.5),
-    )
+    Teams::default().spawn(i)
 }
 pub fn gate(side: usize) -> Vec3 {
     Vec3::new(0., 1., attack(side) * GOAL_Z)
@@ -130,7 +127,11 @@ impl Runner {
             p: spawn_point(i),
             v: Vec3::ZERO,
             aim: Vec3::Z * attack(team(i)),
-            rig: if i % 3 == 2 { Rig::Shear } else { Rig::Pulse },
+            rig: if (i / 2) % 3 == 2 {
+                Rig::Shear
+            } else {
+                Rig::Pulse
+            },
             hook: None,
             hook_cd: 0.,
             dash_cd: 0.,
@@ -382,6 +383,7 @@ pub struct Stats {
 
 #[derive(Resource)]
 pub struct Match {
+    pub teams: Teams,
     pub mode: Mode,
     pub arena: Arena,
     pub runners: [Runner; ATHLETES],
@@ -403,10 +405,22 @@ pub struct Match {
 }
 impl Match {
     pub fn new(mode: Mode) -> Self {
+        Self::with_teams(mode, Teams::default())
+    }
+    pub fn with_teams(mode: Mode, teams: Teams) -> Self {
+        let teams = if mode == Mode::Practice {
+            Teams::default()
+        } else {
+            teams
+        };
         Self {
             mode,
-            arena: Arena::new(),
-            runners: std::array::from_fn(Runner::new),
+            teams,
+            arena: Arena::scaled(teams.stretch()),
+            runners: std::array::from_fn(|i| Runner {
+                p: teams.spawn(i),
+                ..Runner::new(i)
+            }),
             kits: std::array::from_fn(crate::equipment::Suit::preset),
             ball: Core::default(),
             score: [0; 2],
@@ -429,23 +443,29 @@ impl Match {
         self.announcement_left = duration;
     }
     pub fn active(&self, i: usize) -> bool {
-        (self.mode != Mode::Practice || i == 0) && self.runners[i].down <= 0.
+        i < self.count() && self.runners[i].down <= 0.
     }
     pub fn count(&self) -> usize {
         if self.mode == Mode::Practice {
             1
         } else {
-            ATHLETES
+            self.teams.slots()
         }
+    }
+    pub fn gate(&self, side: usize) -> Vec3 {
+        gate(side) * self.teams.stretch()
+    }
+    pub fn relay(&self, x: f32) -> Vec3 {
+        relay_for(x) * self.teams.stretch()
     }
     pub fn marker(&self, local: usize) -> Vec3 {
         if let Some(i) = self.ball.holder
             && team(i) == team(local)
         {
             if self.mode == Mode::Relay && self.ball.charged != Some(team(local)) {
-                return relay_for(self.runners[i].p.x);
+                return self.relay(self.runners[i].p.x);
             }
-            return gate(team(local));
+            return self.gate(team(local));
         }
         self.ball.pos
     }
@@ -458,7 +478,10 @@ impl Match {
         self.ball.reset = 0.;
     }
     fn respawn(&mut self, i: usize) {
-        self.runners[i] = Runner::new(i);
+        self.runners[i] = Runner {
+            p: self.teams.spawn(i),
+            ..Runner::new(i)
+        };
         // Spawn pads can be destroyed; fall back to a nearby intact deck.
         let p = self.runners[i].p;
         if self.arena.ray(p + Vec3::Y, Vec3::NEG_Y, 1.5).is_none()
@@ -507,8 +530,11 @@ impl Match {
         }
     }
     fn reset_play(&mut self) {
-        self.runners = std::array::from_fn(Runner::new);
-        self.arena = Arena::new();
+        self.runners = std::array::from_fn(|i| Runner {
+            p: self.teams.spawn(i),
+            ..Runner::new(i)
+        });
+        self.arena = Arena::scaled(self.teams.stretch());
         self.ball = Core::default();
         self.impacts.clear();
     }
@@ -528,9 +554,9 @@ impl Match {
         let phase = self.tick as f32 * DT + i as f32 * 2.1;
         let mut destination = if has {
             if self.mode == Mode::Relay && self.ball.charged != Some(side) {
-                relay_for(r.p.x)
+                self.relay(r.p.x)
             } else {
-                gate(side)
+                self.gate(side)
             }
         } else {
             let intercept = self
@@ -540,13 +566,43 @@ impl Match {
                 .unwrap_or_default();
             self.ball.pos + intercept
         };
-        let sign = if i % 3 == 1 { -1. } else { 1. };
+        let sign = if (i / 2) % 3 == 1 { -1. } else { 1. };
         if support {
             destination += attack_dir * 6.0 + Vec3::X * (sign * 3.8);
-        } else if !has && i % 3 == 2 && self.ball.holder.is_none() && self.ball.pos.z.abs() < 6.5 {
+        } else if !has
+            && (i / 2) % 3 == 2
+            && self.ball.holder.is_none()
+            && self.ball.pos.z.abs() < 6.5
+        {
             destination += Vec3::X * 4. * attack(side) - attack_dir * 5.;
-        } else if !has && i % 3 == 1 && self.ball.holder.is_some() {
+        } else if !has && (i / 2) % 3 == 1 && self.ball.holder.is_some() {
             destination -= attack_dir * 2.;
+        }
+        // Only the first pairs chase directly. Wing pairs fan out along the
+        // current line of play; the remainder cover rotating sectors of the court.
+        let rank = i / 2;
+        if !has && rank >= 3 {
+            let k = self.teams.scale();
+            let lane = if rank.is_multiple_of(2) { -1. } else { 1. };
+            let reach = 7.5 + ((rank * 11) % 8) as f32;
+            let sector = lane * reach * k;
+            let stage = if rank < 7 {
+                (rank as f32 - 4.) * 6.
+            } else {
+                (((rank * 7) % 13) as f32 - 6.) * 3.4 * k
+            };
+            let track = if rank < 7 { 0.79 } else { 0.36 };
+            let shuttling = Vec3::new(
+                (sector * (0.71 + phase.sin() * 0.14) + 0.19 * self.ball.pos.x)
+                    .clamp(-15. * k, 15. * k),
+                1.,
+                (stage * attack(side) + track * self.ball.pos.z + 4. * (phase * 0.69).cos())
+                    .clamp(-23. * k, 23. * k),
+            );
+            let chance = r.p.distance_squared(self.ball.pos) < 42. && self.ball.holder.is_none();
+            if !chance {
+                destination = shuttling;
+            }
         }
         let nearest = (0..self.count())
             .filter(|j| self.active(*j) && team(*j) != side)
@@ -589,11 +645,31 @@ impl Match {
         if grapple && r.hook.is_none() {
             aim = (wish + Vec3::Y * 0.21).normalize_or_zero();
         }
+        let mut pass = false;
+        if has && self.teams.size() > 3 && dist < 5.3 && (self.tick + i as u64).is_multiple_of(7) {
+            // Lead a teammate in an open lane. A throw still needs a live catch.
+            let receiver = self
+                .runners
+                .iter()
+                .enumerate()
+                .take(self.count())
+                .filter(|(j, p)| *j != i && team(*j) == side && p.down <= 0.)
+                .map(|(_, p)| p.mid() - r.eye() + p.v * 0.18)
+                .filter(|d| d.dot(attack_dir) > 4. && d.length_squared() < 225.)
+                .max_by(|a, b| a.dot(attack_dir).total_cmp(&b.dot(attack_dir)));
+            if let Some(d) = receiver
+                && self.arena.ray(r.eye(), d.normalize(), d.length()).is_none()
+            {
+                pass = true;
+                aim = (d + Vec3::Y * 0.82).normalize();
+            }
+        }
         Input {
             wish,
             aim,
             jump,
             slide: hopping,
+            pass,
             grapple,
             dash,
             strike: !has && (dist < 3.5 || (obstacle && r.v.length() < 2.)),
@@ -666,7 +742,7 @@ impl Match {
             let r = &mut self.runners[i];
             let v0 = r.v;
             r.step(&self.arena, input, self.mode, holding);
-            if outside(r.p) {
+            if self.teams.outside(r.p) {
                 self.tag_out(i);
                 continue;
             }
@@ -791,7 +867,7 @@ impl Match {
                 }
             }
             self.ball.reset += DT;
-            if outside(self.ball.pos) || self.ball.reset > 14. {
+            if self.teams.outside(self.ball.pos) || self.ball.reset > 14. {
                 self.ball = Core::default();
                 self.announce("CORE RESET", 0.85);
             }
@@ -831,7 +907,7 @@ impl Match {
             self.ball.vel = runner.v;
             let side = team(i);
             if self.mode == Mode::Relay && self.ball.charged != Some(side) {
-                if runner.mid().distance(relay_for(runner.p.x)) < 3.25 {
+                if runner.mid().distance(self.relay(runner.p.x)) < 3.25 {
                     self.ball.charged = Some(side);
                     self.announce(
                         if side == 0 {
@@ -844,13 +920,14 @@ impl Match {
                 }
                 return;
             }
-            let delta = (runner.mid() - gate(side)).abs();
-            if delta.x < 5.5 && delta.y < 4.5 && delta.z < 1.8 && runner.p.y >= -0.1 {
+            let delta = (runner.mid() - self.gate(side)).abs();
+            if delta.x < 5.5 * self.teams.scale()
+                && delta.y < 4.5
+                && delta.z < 1.8
+                && runner.p.y >= -0.1
+            {
                 self.score_point(i);
             }
         }
     }
-}
-fn outside(p: Vec3) -> bool {
-    p.y < -6.5 || p.x.abs() > HALF_X + 5. || p.z.abs() > HALF_Z + 5.
 }

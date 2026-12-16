@@ -5,7 +5,7 @@ use bevy::prelude::*;
 const INTENT: u8 = 1;
 const FRAME: u8 = 2;
 const TAG: usize = 32;
-const POS: f32 = 512.;
+const POS: f32 = 192.;
 const DIR: f32 = 32760.;
 const SEC: f32 = 1000.;
 
@@ -28,8 +28,10 @@ pub(super) struct Snapshot {
     pub slot: usize,
     pub ack: u32,
     pub echoed: u32,
-    pub peers: u8,
+    pub peers: u128,
+    pub waiting: bool,
     pub game: Match,
+    pub updated: u128,
 }
 struct W(Vec<u8>);
 impl W {
@@ -295,7 +297,130 @@ pub(super) struct Header {
     pub slot: usize,
     pub ack: u32,
     pub echoed: u32,
-    pub peers: u8,
+    pub peers: u128,
+    pub waiting: bool,
+}
+const REMOTE_BUDGET: usize = 15;
+/// Guarantee the carrier, retain the closest opponents and rotate an independent
+/// absolute sample through every other slot. No update depends on a missing packet.
+fn interests(g: &Match, h: Header) -> Vec<usize> {
+    let count = g.count();
+    let mut ids = Vec::with_capacity(REMOTE_BUDGET);
+    let mut chosen = 1u128 << h.slot;
+    if let Some(j) = g.ball.holder
+        && j != h.slot
+    {
+        ids.push(j);
+        chosen |= 1u128 << j;
+    }
+    if count > REMOTE_BUDGET + 1 {
+        let pos = g.runners[h.slot].p;
+        let mut nearest = [(f32::INFINITY, 0usize); 7];
+        for (i, runner) in g.runners.iter().enumerate().take(count) {
+            if chosen & (1u128 << i) != 0 {
+                continue;
+            }
+            let d = runner.p.distance_squared(pos);
+            if d < nearest[6].0 {
+                let at = nearest.partition_point(|pair| pair.0 < d);
+                nearest.copy_within(at..6, at + 1);
+                nearest[at] = (d, i);
+            }
+        }
+        for (_, i) in nearest {
+            if ids.len() == 7 {
+                break;
+            }
+            ids.push(i);
+            chosen |= 1u128 << i;
+        }
+    }
+    let base = (h.tick / super::SNAP_INTERVAL) as usize * 8;
+    for offset in 0..count {
+        let i = (base + offset) % count;
+        if ids.len() == REMOTE_BUDGET {
+            break;
+        }
+        if chosen & (1u128 << i) == 0 {
+            ids.push(i);
+        }
+    }
+    ids
+}
+fn put_identity(w: &mut W, g: &Match, j: usize) {
+    w.u32(g.kits[j].pack());
+    let s = g.stats[j];
+    for n in [s.scores, s.takeaways, s.tags, s.passes, s.changes] {
+        w.u16(n);
+    }
+}
+fn get_identity(r: &mut R<'_>, g: &mut Match, j: usize) -> Option<()> {
+    g.kits[j] = crate::equipment::Suit::unpack(r.u32()?)?;
+    let s = &mut g.stats[j];
+    s.scores = r.u16()?;
+    s.takeaways = r.u16()?;
+    s.tags = r.u16()?;
+    s.passes = r.u16()?;
+    s.changes = r.u16()?;
+    Some(())
+}
+fn write_remote(w: &mut W, g: &Match, j: usize) {
+    w.u8(j as u8);
+    put_identity(w, g, j);
+    let p = g.runners[j];
+    w.vec(p.p, POS);
+    w.vec(p.v, POS);
+    for a in p.aim.to_array() {
+        w.u8((a * 127.).round() as i8 as u8);
+    }
+    let flags = u8::from(p.rig == Rig::Shear)
+        | (u8::from(p.wall_running) << 1)
+        | (u8::from(p.grounded) << 2)
+        | (u8::from(p.duck) << 3)
+        | (u8::from(p.hook.is_some()) << 4);
+    w.u8(flags);
+    w.u8((p.down * 50.).ceil() as u8);
+    w.u8((p.shield * 255.).round() as u8);
+    w.u8((p.swing * 240.).round() as u8);
+    if let Some(h) = p.hook {
+        w.u8(h.tile as u8);
+        w.vec(h.at, POS);
+    }
+}
+fn read_remote(r: &mut R<'_>, g: &mut Match, j: usize) -> Option<()> {
+    get_identity(r, g, j)?;
+    let p = &mut g.runners[j];
+    p.p = r.vec(POS)?;
+    p.v = r.vec(POS)?;
+    p.aim = Vec3::new(
+        r.u8()? as i8 as f32,
+        r.u8()? as i8 as f32,
+        r.u8()? as i8 as f32,
+    )
+    .normalize_or_zero();
+    let flags = r.u8()?;
+    p.rig = if flags & 1 == 0 {
+        Rig::Pulse
+    } else {
+        Rig::Shear
+    };
+    p.wall_running = flags & 2 != 0;
+    p.grounded = flags & 4 != 0;
+    p.duck = flags & 8 != 0;
+    p.down = r.u8()? as f32 / 50.;
+    p.shield = r.u8()? as f32 / 255.;
+    p.swing = r.u8()? as f32 / 240.;
+    if flags & 16 != 0 {
+        let tile = r.index(g.arena.tiles.len())??;
+        let at = r.vec(POS)?;
+        p.hook = Some(Hook {
+            tile,
+            at,
+            length: at.distance(p.p),
+            ttl: 0.5,
+        });
+    }
+    Some(())
 }
 pub(super) fn pack_snapshot(g: &Match, h: Header, key: &RoomKey) -> Vec<u8> {
     let mut w = W::header(FRAME, h.session);
@@ -303,7 +428,9 @@ pub(super) fn pack_snapshot(g: &Match, h: Header, key: &RoomKey) -> Vec<u8> {
     w.u8(h.slot as u8);
     w.u32(h.ack);
     w.u32(h.echoed);
-    w.u8(h.peers);
+    w.0.extend(h.peers.to_le_bytes());
+    w.u8(u8::from(h.waiting));
+    w.u8(g.teams.size() as u8);
     w.u8(match g.mode {
         Mode::Break => 0,
         Mode::Relay => 1,
@@ -311,22 +438,18 @@ pub(super) fn pack_snapshot(g: &Match, h: Header, key: &RoomKey) -> Vec<u8> {
         Mode::Practice => 3,
     });
     w.u64(g.tick);
-    for suit in g.kits {
-        w.u32(suit.pack());
-    }
     w.u8(g.score[0]);
     w.u8(g.score[1]);
     w.index(g.winner);
     w.quant(g.clock, 120.);
     w.quant(g.countdown, SEC);
     w.u8(u8::from(g.sudden_death));
-    for r in &g.runners {
-        write_runner(&mut w, r);
-    }
-    for s in &g.stats {
-        for n in [s.scores, s.takeaways, s.tags, s.passes, s.changes] {
-            w.u16(n);
-        }
+    put_identity(&mut w, g, h.slot);
+    write_runner(&mut w, &g.runners[h.slot]);
+    let remote = interests(g, h);
+    w.u8(remote.len() as u8);
+    for j in remote {
+        write_remote(&mut w, g, j);
     }
     w.vec(g.ball.pos, POS);
     w.vec(g.ball.vel, POS);
@@ -344,8 +467,8 @@ pub(super) fn pack_snapshot(g: &Match, h: Header, key: &RoomKey) -> Vec<u8> {
         };
         w.u8(b);
     }
-    w.u8(g.impacts.len().min(8) as u8);
-    for b in g.impacts.iter().rev().take(8) {
+    w.u8(g.impacts.len().min(4) as u8);
+    for b in g.impacts.iter().rev().take(4) {
         w.vec(b.p, POS);
         w.quant(b.t, SEC);
         w.quant(b.radius, SEC);
@@ -363,36 +486,49 @@ pub(super) fn unpack_snapshot(bytes: &[u8], key: &RoomKey) -> Option<Snapshot> {
     }
     let ack = r.u32()?;
     let echoed = r.u32()?;
-    let peers = r.u8()?;
-    let mut g = Match::new(match r.u8()? {
-        0 => Mode::Break,
-        1 => Mode::Relay,
-        2 => Mode::Slipstream,
-        _ => return None,
-    });
-    g.tick = r.u64()?;
-    for suit in &mut g.kits {
-        *suit = crate::equipment::Suit::unpack(r.u32()?)?;
+    let peers = u128::from_le_bytes(r.take()?);
+    let waiting = r.u8()? != 0;
+    let teams = crate::format::Teams::new(r.u8()? as usize)?;
+    if slot >= teams.slots()
+        || peers & (1u128 << slot) == 0
+        || (teams.slots() < 128 && peers >> teams.slots() != 0)
+    {
+        return None;
     }
+    let mut g = Match::with_teams(
+        match r.u8()? {
+            0 => Mode::Break,
+            1 => Mode::Relay,
+            2 => Mode::Slipstream,
+            _ => return None,
+        },
+        teams,
+    );
+    g.tick = r.u64()?;
     g.score = [r.u8()?, r.u8()?];
     g.winner = r.index(2)?;
     g.clock = r.quant(120.)?;
     g.countdown = r.quant(SEC)?;
     g.sudden_death = r.u8()? == 1;
-    for player in &mut g.runners {
-        read_runner(&mut r, player, g.arena.tiles.len())?;
+    get_identity(&mut r, &mut g, slot)?;
+    read_runner(&mut r, &mut g.runners[slot], g.arena.tiles.len())?;
+    let n = r.u8()? as usize;
+    if n > REMOTE_BUDGET || n >= g.count() {
+        return None;
     }
-    for s in &mut g.stats {
-        s.scores = r.u16()?;
-        s.takeaways = r.u16()?;
-        s.tags = r.u16()?;
-        s.passes = r.u16()?;
-        s.changes = r.u16()?;
+    let mut updated = 1u128 << slot;
+    for _ in 0..n {
+        let j = r.index(g.count())??;
+        if updated & (1u128 << j) != 0 {
+            return None;
+        }
+        read_remote(&mut r, &mut g, j)?;
+        updated |= 1u128 << j;
     }
     g.ball.pos = r.vec(POS)?;
     g.ball.vel = r.vec(POS)?;
-    g.ball.holder = r.index(ATHLETES)?;
-    g.ball.previous = r.index(ATHLETES)?;
+    g.ball.holder = r.index(g.count())?;
+    g.ball.previous = r.index(g.count())?;
     g.ball.charged = r.index(2)?;
     g.ball.reset = r.quant(SEC)?;
     g.arena.broken = r.u32()?;
@@ -406,7 +542,7 @@ pub(super) fn unpack_snapshot(bytes: &[u8], key: &RoomKey) -> Option<Snapshot> {
         }
     }
     let n = r.u8()? as usize;
-    if n > 8 {
+    if n > 4 {
         return None;
     }
     for _ in 0..n {
@@ -426,6 +562,61 @@ pub(super) fn unpack_snapshot(bytes: &[u8], key: &RoomKey) -> Option<Snapshot> {
         ack,
         echoed,
         peers,
+        waiting,
+        updated,
         game: g,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::format::Teams;
+    #[test]
+    fn a_full_court_fits_with_all_tethers_and_bursts_and_eventually_visits_every_seat() {
+        let mut g = Match::with_teams(Mode::Break, Teams::new(64).unwrap());
+        for p in &mut g.runners {
+            p.hook = Some(Hook {
+                tile: 2,
+                at: p.p + Vec3::Y,
+                length: 1.,
+                ttl: 0.25,
+            });
+        }
+        for i in 0..9 {
+            g.impacts.push(Burst {
+                p: Vec3::ZERO,
+                t: 0.12,
+                radius: 4.,
+                side: i % 2,
+            });
+        }
+        g.ball.holder = Some(127);
+        let key = [51u8; 32];
+        let mut sampled = 0;
+        let mut peak = 0;
+        for n in 1..=16 {
+            let header = Header {
+                session: 1,
+                tick: n * super::super::SNAP_INTERVAL,
+                slot: 0,
+                ack: 0,
+                echoed: 0,
+                peers: u128::MAX,
+                waiting: false,
+            };
+            let packet = pack_snapshot(&g, header, &key);
+            peak = peak.max(packet.len());
+            let s = unpack_snapshot(&packet, &key).unwrap();
+            sampled |= s.updated;
+            assert!(s.updated & (1u128 << 127) != 0);
+            assert_eq!(s.game.ball.holder, Some(127));
+            assert_eq!(s.updated.count_ones(), 16);
+            assert!(s.game.runners[127].p.distance(g.runners[127].p) < 0.01);
+            assert_eq!(s.game.runners[0].p, g.runners[0].p);
+        }
+        println!("max sampled frame with tethers: {peak} bytes");
+        assert!(peak <= MAX_DGRAM);
+        assert_eq!(sampled, u128::MAX);
+    }
 }

@@ -20,7 +20,7 @@ pub struct Client {
     server_tick: u64,
     pub ack: u32,
     pub slot: Option<usize>,
-    pub peers: u8,
+    pub peers: u128,
     pub suit: crate::equipment::Suit,
     pub waiting: bool,
     pub snapshots: u64,
@@ -153,8 +153,8 @@ impl Client {
         self.server_tick = frame.tick;
         self.ack = frame.ack;
         self.slot = Some(i);
-        self.peers = frame.peers & 0x3f;
-        self.waiting = frame.peers & 0x80 != 0;
+        self.peers = frame.peers;
+        self.waiting = frame.waiting;
         self.snapshots += 1;
         self.last = Instant::now();
         let sample = self.stamp().wrapping_sub(frame.echoed).min(5000) as f32;
@@ -172,6 +172,21 @@ impl Client {
         let old_holder = g.ball.holder;
         let old_charge = g.ball.charged;
         let mut next = frame.game;
+        // A missing low-priority pose is not a respawn. Preserve the previous remote
+        // state and coast briefly toward the next fresh sample, never through a reset.
+        if !new && !first_round && next.teams == g.teams {
+            for j in 0..next.count() {
+                if frame.updated & (1u128 << j) == 0 {
+                    next.runners[j] = g.runners[j];
+                    next.runners[j].p = self.end_pose[j];
+                    if next.runners[j].down <= 0. && !self.waiting && next.countdown <= 0. {
+                        next.runners[j].p += next.runners[j].v * (DT * SNAP_INTERVAL as f32);
+                    }
+                    next.stats[j] = g.stats[j];
+                    next.kits[j] = g.kits[j];
+                }
+            }
+        }
         next.arena.shards = std::mem::take(&mut g.arena.shards);
         if !new && !first_round {
             for (old_t, new_t) in g.arena.tiles.iter().zip(&next.arena.tiles) {
@@ -183,7 +198,7 @@ impl Client {
             }
             next.arena.shards.truncate(crate::arena::SHARD_LIMIT);
         }
-        for j in 0..ATHLETES {
+        for j in 0..next.count() {
             let a = g.runners[j].p;
             let b = next.runners[j].p;
             self.start_pose[j] = if new || first_round || a.distance(b) > 3. {
@@ -277,7 +292,7 @@ impl Client {
         }
         predict(g, i, input);
         self.alpha = (self.alpha + 1. / SNAP_INTERVAL as f32).min(1.);
-        for j in 0..ATHLETES {
+        for j in 0..g.count() {
             if j != i {
                 g.runners[j].p = self.start_pose[j].lerp(self.end_pose[j], self.alpha);
             }

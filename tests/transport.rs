@@ -105,7 +105,7 @@ fn two_real_clients_converge_after_loss_and_reordering() {
         a.poll(&mut ga).unwrap();
         b.poll(&mut gb).unwrap();
         if tick == 120 {
-            b_moved = room.game.runners[3].p.z > -15.;
+            b_moved = room.game.runners[1].p.z > -15.;
         }
         if tick == 230 {
             assert_eq!(ga.score, [1, 0]);
@@ -127,7 +127,7 @@ fn two_real_clients_converge_after_loss_and_reordering() {
         }
     }
     assert!(b_moved, "remote player did not move");
-    assert_eq!((a.slot, b.slot), (Some(0), Some(3)));
+    assert_eq!((a.slot, b.slot), (Some(0), Some(1)));
     assert_eq!(ga.mode, Mode::Slipstream);
     assert_eq!(gb.mode, Mode::Slipstream);
     assert_eq!(room.players(), 2);

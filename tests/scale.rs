@@ -1,0 +1,106 @@
+//! The opt-in workload only binds ephemeral loopback sockets on this machine.
+use accelerated::{
+    format::{MAX_TEAM, Teams},
+    network::{Client, Server},
+    sim::{ATHLETES, DT, Input, Match, Mode, team},
+};
+use bevy::prelude::*;
+use std::time::{Duration, Instant};
+
+#[test]
+fn every_size_has_balanced_unique_spawns_and_scores_at_its_actual_gate() {
+    assert!(Teams::new(0).is_none() && Teams::new(65).is_none());
+    for n in 1..=MAX_TEAM {
+        let teams = Teams::new(n).unwrap();
+        let mut g = Match::with_teams(Mode::Break, teams);
+        assert_eq!(g.count(), n * 2);
+        assert_eq!((0..g.count()).filter(|i| team(*i) == 0).count(), n);
+        assert!(!g.active(g.count()));
+        for i in 0..g.count() {
+            let p = g.runners[i].p;
+            assert!(!teams.outside(p));
+            assert!(g.arena.ray(p + Vec3::Y, Vec3::NEG_Y, 2.).is_some());
+            for (j, other) in g.runners.iter().enumerate().take(i) {
+                assert!(other.p.distance(p) > 0.92, "n={n}, slots {i} and {j}");
+            }
+        }
+        let last = g.count() - 1;
+        g.ball.holder = Some(last);
+        g.runners[last].p = g.gate(1) - Vec3::Y;
+        g.tick_inputs([Some(Input::default()); ATHLETES]);
+        assert_eq!(g.score, [0, 1], "n={n}");
+    }
+}
+
+#[test]
+#[ignore = "Opt-in 128 client loopback load; use --profile preview --no-default-features"]
+fn terminus_loopback() {
+    let size = Teams::new(64).unwrap();
+    let mut server =
+        Server::with_teams("127.0.0.1:0".parse().unwrap(), Mode::Slipstream, size).unwrap();
+    let invite = server.invite();
+    assert!(invite.address.ip().is_loopback());
+    let mut clients: Vec<_> = (0..size.slots())
+        .map(|_| (Client::connect(&invite).unwrap(), Match::new(Mode::Break)))
+        .collect();
+    let ticks = 720u32;
+    let start = Instant::now();
+    let mut samples = Vec::new();
+    let mut steps_over_budget = 0;
+    for t in 1..=ticks {
+        for (i, (peer, g)) in clients.iter_mut().enumerate() {
+            let aim = Vec3::Z * if i % 2 == 0 { -1. } else { 1. };
+            peer.step(
+                g,
+                Input {
+                    aim,
+                    wish: aim,
+                    jump: (t + i as u32).is_multiple_of(157),
+                    dash: t == 65,
+                    strike: t == 335,
+                    ..default()
+                },
+            )
+            .unwrap();
+        }
+        let before = Instant::now();
+        server.step().unwrap();
+        let elapsed = before.elapsed();
+        samples.push(elapsed.as_micros());
+        steps_over_budget += usize::from(elapsed.as_secs_f32() > DT);
+        for (peer, g) in &mut clients {
+            peer.poll(g).unwrap();
+        }
+        let deadline = start + Duration::from_secs_f64(t as f64 / 120.);
+        std::thread::sleep(deadline.saturating_duration_since(Instant::now()));
+    }
+    let seconds = start.elapsed().as_secs_f64();
+    let low = clients.iter().map(|(p, _)| p.snapshots).min().unwrap();
+    let gaps: u64 = clients.iter().map(|(p, _)| p.missing).sum();
+    let ack = clients.iter().map(|(p, _)| p.ack).min().unwrap();
+    samples.sort_unstable();
+    let pct = |x: usize| samples[(samples.len() - 1) * x / 100];
+    println!(
+        "clients={} ticks={ticks} wall_s={seconds:.3} p50_us={} p95_us={} p99_us={} max_us={} over_8ms={steps_over_budget} bytes={} peer_kbps={:.1} max_packet={} min_snapshots={low} total_gaps={gaps} min_ack={ack}",
+        server.players(),
+        pct(50),
+        pct(95),
+        pct(99),
+        pct(100),
+        server.bytes_sent,
+        server.bytes_sent as f64 * 8. / seconds / 128_000.,
+        server.peak_datagram
+    );
+    assert_eq!(server.players(), 128);
+    assert!(server.peak_datagram <= 1200 && low >= 170 && ack > 700);
+    let mask = clients
+        .iter()
+        .fold(0u128, |bits, (p, _)| bits | (1u128 << p.slot.unwrap()));
+    assert_eq!(mask, u128::MAX);
+    for (peer, g) in &clients {
+        assert_eq!(peer.peers, u128::MAX);
+        assert_eq!(g.count(), 128);
+        assert_eq!(g.score, server.game.score);
+        assert_eq!(g.arena.broken, server.game.arena.broken);
+    }
+}

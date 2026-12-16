@@ -1,4 +1,4 @@
-//! A fixed-tick, server-authoritative room for up to six friends.
+//! A fixed-tick, server-authoritative room for up to 64 runners per side.
 //! Clients send input only. Snapshots are independently decodable and authenticated.
 mod client;
 mod server;
@@ -12,7 +12,7 @@ use std::str::FromStr;
 pub const PORT: u16 = 38130;
 const MAX_DGRAM: usize = 1200;
 const REDUNDANCY: usize = 10;
-const ROOM_FORMAT: &[u8; 4] = b"ORB2";
+const ROOM_FORMAT: &[u8; 4] = b"ORB3";
 const SNAP_INTERVAL: u64 = 4;
 const TIMEOUT: u64 = 5 * 120;
 const CODEBOOK: &[u8] = b"23456789abcdefghjkmnpqrstuvwxyz";

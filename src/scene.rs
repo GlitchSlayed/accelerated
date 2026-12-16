@@ -5,7 +5,7 @@ use crate::{
 };
 use accelerated::{
     arena::SHARD_LIMIT,
-    sim::{ATHLETES, Match, Mode, Rig, flat, gate, relay_for, team},
+    sim::{ATHLETES, Match, Mode, Rig, flat, team},
 };
 use bevy::{
     camera::RenderTarget,
@@ -25,6 +25,8 @@ pub struct PilotCamera;
 #[derive(Component, Clone, Copy)]
 pub enum Part {
     Tile(usize),
+    Sky,
+    Goal(usize),
     Body(usize),
     Leg(usize, f32),
     Rig(usize, Rig),
@@ -43,7 +45,6 @@ pub fn setup(
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut images: ResMut<Assets<Image>>,
-    g: Res<Match>,
     s: Res<Session>,
 ) {
     let metal = images.add(crate::finish::patina(false));
@@ -118,15 +119,17 @@ pub fn setup(
         Transform::default(),
     ));
     commands.spawn((
+        Part::Sky,
         Mesh3d(meshes.add(art::sky().finish())),
         MeshMaterial3d(unlit.clone()),
         NotShadowCaster,
     ));
     for side in 0..2 {
         commands.spawn((
+            Part::Goal(side),
             Mesh3d(meshes.add(art::goal(side).finish())),
             MeshMaterial3d(unlit.clone()),
-            Transform::from_translation(flat(gate(1 - side))),
+            Transform::default(),
             NotShadowCaster,
         ));
     }
@@ -148,7 +151,7 @@ pub fn setup(
             obj.insert(NotShadowCaster);
         }
     };
-    for (i, tile) in g.arena.tiles.iter().enumerate() {
+    for (i, tile) in accelerated::arena::Arena::new().tiles.iter().enumerate() {
         spawn(Part::Tile(i), meshes.add(art::tile(*tile).finish()), true);
     }
     let cable = meshes.add(art::trail().finish());
@@ -176,19 +179,14 @@ pub fn setup(
         let shear = meshes.add(art::gear(Rig::Shear, side).finish());
         spawn(Part::Equipped(Rig::Pulse, side), pulse.clone(), true);
         spawn(Part::Equipped(Rig::Shear, side), shear.clone(), true);
-        for (i, &kit) in g.kits.iter().enumerate().skip(side * 3).take(3) {
-            spawn(
-                Part::Body(i),
-                meshes.add(art::suit(side, kit).finish()),
-                true,
-            );
+        let base = accelerated::equipment::Suit::default();
+        let body = meshes.add(crate::finish::distant_body(side, base).finish());
+        let leg = meshes.add(crate::finish::distant_leg(side, 1., base).finish());
+        for i in (side..ATHLETES).step_by(2) {
+            spawn(Part::Body(i), body.clone(), true);
             spawn(Part::Cable(i), cable.clone(), false);
             for sign in [-1., 1.] {
-                spawn(
-                    Part::Leg(i, sign),
-                    meshes.add(art::leg(side, sign, kit).finish()),
-                    true,
-                );
+                spawn(Part::Leg(i, sign), leg.clone(), true);
             }
             spawn(Part::Rig(i, Rig::Pulse), pulse.clone(), true);
             spawn(Part::Rig(i, Rig::Shear), shear.clone(), true);
@@ -242,7 +240,8 @@ fn viewpoint(s: &mut Session, g: &Match, dt: f32) -> Transform {
     }
     if s.view == View::Arena {
         s.fov = 1.13;
-        return Transform::from_xyz(12., 22., 31.).looking_at(v(-2., 1.4, 0.), Vec3::Y);
+        return Transform::from_translation(v(12., 22., 31.) * g.teams.scale())
+            .looking_at(v(-2., 1.4, 0.), Vec3::Y);
     }
     let speed = flat(r.v).length();
     let wall_roll = if r.wall_running {
@@ -273,7 +272,7 @@ fn viewpoint(s: &mut Session, g: &Match, dt: f32) -> Transform {
         if s.smoothing { s.roll } else { 0. },
     );
     if r.down > 0. {
-        let z = if team(s.local) == 0 { 24. } else { -24. };
+        let z = if team(s.local) == 0 { 24. } else { -24. } * g.teams.scale();
         return Transform::from_xyz(0., 10., z).looking_at(g.ball.pos, Vec3::Y);
     }
     Transform::from_translation(eye).with_rotation(rot)
@@ -298,7 +297,7 @@ pub fn sync(
         if let Projection::Perspective(p) = &mut *proj {
             p.fov = s.fov;
             p.near = 0.032;
-            p.far = 285.;
+            p.far = 285. * g.teams.scale().max(1.);
         }
     }
     let local = s.local;
@@ -347,12 +346,17 @@ pub fn sync(
     };
     for (part, mut tf, mut vis) in &mut pieces {
         let next = match *part {
+            Part::Goal(side) => Some(
+                Transform::from_translation(flat(g.gate(1 - side))).with_scale(g.teams.stretch()),
+            ),
+            Part::Sky => Some(Transform::from_scale(Vec3::splat(g.teams.scale().max(1.)))),
             Part::Tile(i) => {
                 let tile = g.arena.tiles[i];
                 tile.active().then(|| {
-                    Transform::from_translation(tile.at).with_scale(Vec3::splat(
-                        0.979 + 0.021 * (tile.hp / tile.hp_max()).clamp(0., 1.),
-                    ))
+                    Transform::from_translation(tile.at).with_scale(
+                        g.teams.stretch()
+                            * Vec3::splat(0.979 + 0.021 * (tile.hp / tile.hp_max()).clamp(0., 1.)),
+                    )
                 })
             }
             Part::Body(i) => poses[i],
@@ -422,7 +426,7 @@ pub fn sync(
                 Transform::from_translation(b.p).with_scale(v(r, r * 0.55, r))
             }),
             Part::Relay(sign) => (g.mode == Mode::Relay && !s.lobby()).then(|| {
-                Transform::from_translation(flat(relay_for(sign)) + Vec3::Y * 0.06)
+                Transform::from_translation(flat(g.relay(sign)) + Vec3::Y * 0.06)
                     .with_rotation(Quat::from_rotation_y(t * 0.71))
             }),
             Part::Hand(sign) => hands.then(|| grip(sign)),
@@ -460,19 +464,41 @@ pub fn refresh_kit(
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut parts: Query<(&Part, &mut Mesh3d, &mut MeshMaterial3d<StandardMaterial>)>,
     patina: Res<SuitPatina>,
-    mut known: Local<[Option<accelerated::equipment::Suit>; ATHLETES]>,
+    mut known: Local<Vec<Option<(accelerated::equipment::Suit, bool)>>>,
     mut last_local: Local<Option<usize>>,
 ) {
+    known.resize(g.count(), None);
+    let eye = g.runners[s.local].p;
+    let mut selected = Vec::new();
+    if !s.lobby() {
+        for (i, slot) in known.iter().enumerate() {
+            let d = eye.distance_squared(g.runners[i].p);
+            let was_close = slot.is_some_and(|(_, high)| high);
+            let limit = if was_close { 16.0 } else { 12.0 };
+            if i != s.local && d < limit * limit && g.active(i) {
+                selected.push((i, d * if was_close { 0.77 } else { 1. }));
+            }
+        }
+        selected.sort_unstable_by(|a, b| a.1.total_cmp(&b.1));
+    }
+    let close = selected
+        .iter()
+        .take(10)
+        .fold(1u128 << s.local, |bits, (i, _)| bits | (1u128 << i));
     for (i, slot) in known.iter_mut().enumerate() {
+        if s.lobby() && i != s.local {
+            continue;
+        }
+        let high = close & (1u128 << i) != 0;
         let suit = if i == s.local && s.lobby() {
             s.front.suit
         } else {
             g.kits[i]
         };
-        if *slot == Some(suit) && (i != s.local || *last_local == Some(i)) {
+        if *slot == Some((suit, high)) && (i != s.local || *last_local == Some(i)) {
             continue;
         }
-        *slot = Some(suit);
+        *slot = Some((suit, high));
         let finish = suit.get(11);
         let finish = materials.add(StandardMaterial {
             base_color_texture: Some(patina.0.clone()),
@@ -482,8 +508,20 @@ pub fn refresh_kit(
         });
         for (part, mut mesh, mut mat) in &mut parts {
             let model = match *part {
-                Part::Body(j) if i == j => art::suit(team(i), suit),
-                Part::Leg(j, sign) if i == j => art::leg(team(i), sign, suit),
+                Part::Body(j) if i == j => {
+                    if high {
+                        art::suit(team(i), suit)
+                    } else {
+                        crate::finish::distant_body(team(i), suit)
+                    }
+                }
+                Part::Leg(j, sign) if i == j => {
+                    if high {
+                        art::leg(team(i), sign, suit)
+                    } else {
+                        crate::finish::distant_leg(team(i), sign, suit)
+                    }
+                }
                 Part::Hand(sign) if i == s.local => art::glove(sign, team(i), suit),
                 _ => continue,
             };

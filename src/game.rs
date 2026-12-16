@@ -117,10 +117,10 @@ impl Session {
         self.status.clear();
         self.held = Input::default();
         self.accumulator = 0.;
-        *g = Match::new(self.selected);
+        *g = Match::with_teams(self.selected, self.front.teams);
     }
     fn enter(&mut self, g: &mut Match) {
-        *g = Match::new(self.selected);
+        *g = Match::with_teams(self.selected, self.front.teams);
         self.screen = Screen::Playing;
         g.kits[0] = self.front.suit;
         self.local = 0;
@@ -132,7 +132,7 @@ impl Session {
         self.view = View::Play;
     }
     fn host(&mut self, g: &mut Match, address: SocketAddr) -> io::Result<()> {
-        let server = ServerThread::lobby(address, self.selected)?;
+        let server = ServerThread::lobby_with_teams(address, self.selected, self.front.teams)?;
         let mut client = Client::connect(&server.invite.local())?;
         client.suit = self.front.suit;
         self.room = server.invite.advertised().as_text();
@@ -167,6 +167,10 @@ impl Session {
             if let Some(i) = c.slot {
                 self.local = i;
                 self.selected = g.mode;
+                self.front.teams = g.teams;
+                if new {
+                    self.front.page = i / 6;
+                }
                 if c.waiting {
                     self.screen = Screen::Room;
                 } else if self.screen == Screen::Room {
@@ -195,8 +199,9 @@ impl Session {
 }
 
 pub fn run(options: Options) -> io::Result<()> {
-    let mut game = Match::new(options.mode);
+    let mut game = Match::with_teams(options.mode, options.teams);
     let mut s = Session::new(options.mode);
+    s.front.teams = options.teams;
     if options.capture.is_none() {
         s.front.load();
     }
@@ -349,6 +354,17 @@ fn advance(
     if hit(KeyCode::BracketRight) {
         s.sensitivity = (s.sensitivity + 0.0002).min(0.009);
     }
+    if s.screen != Screen::Join
+        && (s.lobby() || s.scores || s.screen == Screen::Paused || g.winner.is_some())
+    {
+        let pages = g.count().div_ceil(6);
+        if hit(KeyCode::PageUp) || tapped(G::LeftTrigger2) {
+            s.front.page = (s.front.page + pages - 1) % pages;
+        }
+        if hit(KeyCode::PageDown) || tapped(G::RightTrigger2) {
+            s.front.page = (s.front.page + 1) % pages;
+        }
+    }
     let click = mouse.just_pressed(MouseButton::Left);
     let mut entered = false;
     match s.screen {
@@ -414,6 +430,7 @@ fn advance(
                     s.status.clear();
                 }
             }
+            let before_teams = s.front.teams;
             let old = s.selected;
             let action = if hit(KeyCode::KeyH) {
                 Action::Host
@@ -428,9 +445,10 @@ fn advance(
                 s.front
                     .navigate(nav, &mut s.selected, &mut s.sensitivity, &mut s.smoothing)
             };
-            if old != s.selected {
+            if old != s.selected || before_teams != s.front.teams {
+                s.front.page = 0;
                 s.status.clear();
-                *g = Match::new(s.selected);
+                *g = Match::with_teams(s.selected, s.front.teams);
             }
             match action {
                 Action::Play => {
@@ -564,7 +582,7 @@ fn advance(
         s.yaw = (-aim.x).atan2(-aim.z);
         s.pitch = aim.y.clamp(-1., 1.).asin() - 0.052;
         if g.winner.is_some() {
-            *g = Match::new(s.selected);
+            *g = Match::with_teams(s.selected, s.front.teams);
         }
     }
     if g.winner.is_some() && !s.online() && hit(KeyCode::KeyM) {

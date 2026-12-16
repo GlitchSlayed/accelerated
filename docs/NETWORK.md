@@ -1,15 +1,15 @@
 # Orbitbreak room protocol
 
-A match has six slots. Humans take seats in the order Tide 1, Ember 1, Tide 2, Ember 2, Tide 3, Ember 3. Unoccupied seats run the same input-driven movement code as humans. When a participant leaves or times out, the bot resumes that seat. The room ends when its listen host exits; there is no host migration.
+A room has two to 128 seats. Humans alternate between Tide and Ember. Unoccupied seats run the same input-driven movement code as humans. When a participant leaves or times out, the bot resumes that seat. The room ends when its listen host exits; there is no host migration.
 
 ## Why this architecture?
 
-The shared Rust simulation is one bounded state object, not a collection of networked render entities. For Bevy 0.17.3, the upstream compatibility charts list [Lightyear 0.25](https://github.com/cBournhonesque/lightyear#supported-bevy-version), [bevy_renet 3.0](https://github.com/lucaspoffo/renet/blob/master/bevy_renet/README.md) and [Replicon 0.36–0.37](https://github.com/simgine/bevy_replicon#bevy-compatibility). Those are good candidates if the arena expands substantially. For this small fixed-size court, a nonblocking UDP socket and a manually bounded binary format keep the client and headless server on one movement model, without a second replicated ECS.
+The shared Rust simulation is one bounded state object, not a collection of networked render entities. For Bevy 0.17.3, the upstream compatibility charts list [Lightyear 0.25](https://github.com/cBournhonesque/lightyear#supported-bevy-version), [bevy_renet 3.0](https://github.com/lucaspoffo/renet/blob/master/bevy_renet/README.md) and [Replicon 0.36–0.37](https://github.com/simgine/bevy_replicon#bevy-compatibility). Those are good candidates if the arena expands substantially. For this bounded court, a nonblocking UDP socket and a manually bounded binary format keep the client and headless server on one movement model, without a second replicated ECS.
 
 - **Authority:** The host steps at 120 Hz. A peer can submit a validated cosmetic selection, movement direction, aim and button state, never a position, score, collision result or ownership change. At most one movement command is consumed per player per step. Missing frames reuse held movement briefly, never button edges.
 - **Responsiveness:** The client moves immediately and retains unacknowledged inputs. After each authoritative snapshot it restores the local runner's position, velocity, wall normal, jump timers, slide chain, grapple and other movement state, then replays outstanding commands. Small visual corrections decay. Contacts, tackles, possession, scoring and arena damage remain authoritative. See [Gabriel Gambetta's prediction and reconciliation model](https://www.gabrielgambetta.com/client-side-prediction-server-reconciliation.html).
 - **Packet loss:** Send recent input history, normally at 60 packets/second, with immediate sends on action edges. Repeated sequences are deduplicated. Remote motion interpolates over one nominal 30 Hz snapshot interval. See Glenn Fiedler on [redundant input](https://gafferongames.com/post/state_synchronization/) and [snapshot interpolation](https://gafferongames.com/post/snapshot_interpolation/).
-- **Recovery:** Each frame carries the full score, clock, six runner states, core, phase charge, damage and reprint time for every tile. The next valid frame repairs stale topology without retransmitting old debris. Cosmetic fragments are simulated locally. Old snapshots are dropped. Messages are bounded at 1,200 bytes.
+- **Recovery:** Each frame carries the full score, clock, an exact local movement state, a 128-bit human-seat mask, selected remote poses, core, phase charge, damage and reprint time for every tile. The next valid frame repairs stale topology without retransmitting old debris. Cosmetic fragments are simulated locally. Old snapshots are dropped. Messages are bounded at 1,200 bytes.
 - **Rooms:** The room code is random per server instance. A [BLAKE3 keyed authenticator](https://docs.rs/blake3/latest/blake3/fn.keyed_hash.html) covers each datagram. A session nonce separates participants. This is **not encryption or a player identity service**: all invite holders share the room secret. Use a private network with trusted players. Do not post an active invite publicly.
 
 ## Verification
@@ -20,7 +20,7 @@ Run the direct two-peer test and the impaired-link test with:
 cargo test --locked --no-default-features --test transport -- --nocapture
 ```
 
-The appearance field is a 32-bit word with twelve two-bit selectors. The fourth value of each selector and the unused high bits are rejected. The host echoes all six validated outfits in each snapshot; a round-trip test checks the result on a second client. Selection never enters the physics code. Use the same build on every peer.
+The appearance field is a 32-bit word with twelve two-bit selectors. The fourth value of each selector and the unused high bits are rejected. The host echoes validated outfits for all sampled players in each snapshot; a round-trip test checks the result on a second client. Selection never enters the physics code. Use the same build on every peer.
 
 The transport tests use real loopback UDP sockets, not a mocked network interface. One test deliberately delays, drops, duplicates and reorders datagrams in simulation time. It checks score and tile agreement, input acknowledgements, bounded packet size and departure. Another holds two clients in a listen lobby until the host launches the round.
 
@@ -29,6 +29,24 @@ For a wall-clock smoke test, start a server bound to 127.0.0.1:0, copy the gener
 ```sh
 cargo run --locked --no-default-features -- --bot "IP:PORT#ROOMCODE" --seconds 15
 ```
+
+## Large rooms
+
+A six-seat full snapshot cannot just grow to 128 full runner states. Following the priorities in [state synchronization](https://gafferongames.com/post/state_synchronization/) and the loss tradeoffs of [packet fragmentation](https://gafferongames.com/post/packet_fragmentation_and_reassembly/), each client receives the following at 30 Hz:
+
+- One complete local runner, including full-precision position and velocity for replay.
+- Up to 15 compact remote records. With a full court, seven slots prioritize the carrier and nearest runners, and eight cycle through the roster. Every seat can be refreshed within 16 snapshots without packet loss. Remote samples contain absolute values rather than a delta against an unacknowledged baseline.
+- Full score, core, structural health and repair state, plus up to four cosmetic impact events. Unselected runners coast between updates. Far motion and scoreboard information can lag; an impact effect can be missed without losing its consequences.
+
+Run the opt-in workload locally. There is no external target option.
+
+```sh
+cargo test --locked --profile preview --no-default-features --test scale -- --include-ignored --nocapture
+```
+
+**Initial ORB3 sample.** One Linux machine, preview profile, one process, 128 UDP clients on loopback, scripted motion, six seconds. All clients received 180 snapshots. The server completed 720 steps; p50 0.449 ms, p95 1.338 ms, p99 2.047 ms, maximum 25.335 ms. Two steps missed the 8.33 ms target. Downstream game payload averaged 204.4 kbit/s per client, excluding UDP/IP overhead. Peak observed datagram 893 bytes; a separate all-tether stress fixture reached 1,008 bytes. These are observations, not pass thresholds. No rendering, hardware controller, internet route or adversarial traffic was involved.
+
+**What this does not establish:** smooth global multiplayer, 128 human clients over a WAN, or comfortable play on a particular GPU. The next network work is congestion feedback and adaptive pacing, especially for larger rooms. See [RFC 8085](https://www.rfc-editor.org/rfc/rfc8085) for the design constraints.
 
 ## Limits
 

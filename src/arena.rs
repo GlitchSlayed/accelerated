@@ -91,6 +91,14 @@ pub struct Contact {
 }
 
 impl Arena {
+    pub fn scaled(stretch: Vec3) -> Self {
+        let mut arena = Self::new();
+        for tile in &mut arena.tiles {
+            tile.at *= stretch;
+            tile.half *= stretch;
+        }
+        arena
+    }
     pub fn new() -> Self {
         let mut a = Self::default();
         let mut add = |kind, at: Vec3, size: Vec3| {

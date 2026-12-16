@@ -15,6 +15,8 @@ pub enum Panel {
 }
 #[derive(Default)]
 pub struct Front {
+    pub teams: accelerated::format::Teams,
+    pub page: usize,
     pub panel: Panel,
     pub row: usize,
     pub pointer: Option<Vec2>,
@@ -149,6 +151,11 @@ impl Front {
         }
         if n.prev {
             self.row = (self.row + self.length() - 1) % self.length();
+        }
+        if (n.right || n.left) && matches!(self.panel, Panel::Home | Panel::Playlists | Panel::Host)
+        {
+            self.teams.cycle(n.right);
+            self.page = 0;
         }
         let mut activate = n.accept;
         if let Some(p) = n.pointer {

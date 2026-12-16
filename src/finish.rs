@@ -306,3 +306,114 @@ pub fn patina(concrete: bool) -> Image {
     });
     img
 }
+
+/// Distance models retain the team, signal, shoulder silhouette and motion
+/// silhouette but omit individual seams, knuckles, buckles and surface fittings.
+pub fn distant_body(side: usize, kit: Suit) -> Model {
+    let mut m = Model::default();
+    m.hull(
+        v(0., 1.18, 0.),
+        v(0.35, 0.64, 0.28),
+        0.45,
+        1.27,
+        v(0., 0., -0.03),
+        shell(side),
+    );
+    m.hull(
+        v(0., 1.685, -0.063),
+        v(0.281, 0.304, 0.298),
+        0.59,
+        0.94,
+        v(0., 0., 0.035),
+        trim(kit),
+    );
+    m.panel(v(0., 1.702, -0.179), v(0.282, 0.115, 0.131), INK);
+    m.glow(
+        v(-0.102, 1.71, -0.249),
+        v(0.102, 1.71, -0.249),
+        0.019,
+        signal(side, kit),
+    );
+    m.panel(v(0., 0.916, 0.), v(0.386, 0.134, 0.311), WEB);
+    m.hull(
+        v(0., 1.26, 0.173),
+        v(0.348, 0.469, 0.219),
+        0.59,
+        0.86,
+        Vec3::ZERO,
+        SLATE,
+    );
+    for f in [-1., 1.] {
+        let h = if f < 0. && kit.get(3) == 2 {
+            0.309
+        } else {
+            0.23
+        };
+        m.hull(
+            v(f * 0.291, 1.386, -0.022),
+            v(0.215, h, 0.256),
+            0.55,
+            0.74,
+            v(-0.048 * f, 0., 0.),
+            trim(kit),
+        );
+        m.beam(
+            v(0.306 * f, 1.32, 0.),
+            v(0.36 * f, 1.043, 0.),
+            0.129,
+            0.148,
+            SLATE,
+            1.,
+        );
+        m.beam(
+            v(0.36 * f, 1.043, 0.),
+            v(0.269 * f, 1.109, -0.385),
+            0.122,
+            0.134,
+            INK,
+            1.,
+        );
+        m.glow(
+            v(0.143 * f, 1.425, -0.166),
+            v(0., 1.28, -0.172),
+            0.023,
+            signal(side, kit),
+        );
+        m.glow(
+            v(0.147 * f, 1.324, 0.285),
+            v(0., 1.175, 0.291),
+            0.027,
+            accent(side),
+        );
+    }
+    m
+}
+pub fn distant_leg(side: usize, sign: f32, kit: Suit) -> Model {
+    let mut m = Model::default();
+    m.hull(
+        v(0., -0.231, 0.),
+        v(0.154, 0.398, 0.198),
+        0.49,
+        1.31,
+        v(-0.047 * sign, 0., 0.081),
+        shell(side),
+    );
+    m.hull(
+        v(0., -0.591, -0.032),
+        v(0.157, 0.406, 0.182),
+        0.53,
+        1.12,
+        v(0., 0., -0.11),
+        SLATE,
+    );
+    m.panel(v(0., -0.416, -0.129), v(0.168, 0.156, 0.189), trim(kit));
+    m.hull(
+        v(0., -0.834, -0.045),
+        v(0.207, 0.16, 0.382),
+        0.55,
+        0.84,
+        v(0., 0., 0.086),
+        INK,
+    );
+    m
+}

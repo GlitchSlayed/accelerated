@@ -1,5 +1,6 @@
 use super::wire::{Header, Sample, pack_snapshot, unpack_intent};
 use super::{Invite, MAX_DGRAM, RoomKey, SNAP_INTERVAL, TIMEOUT};
+use crate::format::Teams;
 use crate::sim::{ATHLETES, DT, Input, Match, Mode};
 use std::{
     collections::{BTreeMap, VecDeque},
@@ -75,6 +76,9 @@ pub struct Server {
 }
 impl Server {
     pub fn bind(address: SocketAddr, mode: Mode) -> io::Result<Self> {
+        Self::with_teams(address, mode, Teams::default())
+    }
+    pub fn with_teams(address: SocketAddr, mode: Mode, teams: Teams) -> io::Result<Self> {
         if mode == Mode::Practice {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
@@ -92,7 +96,7 @@ impl Server {
             retired: VecDeque::new(),
             tick: 0,
             restart: 0,
-            game: Match::new(mode),
+            game: Match::with_teams(mode, teams),
             bytes_sent: 0,
             peak_datagram: 0,
             waiting: Arc::new(AtomicBool::new(false)),
@@ -106,7 +110,7 @@ impl Server {
     }
     fn receive(&mut self) -> io::Result<()> {
         let mut buf = [0u8; MAX_DGRAM + 1];
-        for _ in 0..48 {
+        for _ in 0..(self.game.count() * 2).max(48) {
             let (n, from) = match self.socket.recv_from(&mut buf) {
                 Ok(x) => x,
                 Err(e) if e.kind() == io::ErrorKind::WouldBlock => break,
@@ -145,10 +149,7 @@ impl Server {
                 {
                     continue;
                 }
-                let Some(i) = [0, 3, 1, 4, 2, 5]
-                    .into_iter()
-                    .find(|&k| self.clients[k].is_none())
-                else {
+                let Some(i) = (0..self.game.count()).find(|&k| self.clients[k].is_none()) else {
                     continue;
                 };
                 self.clients[i] = Some(Peer {
@@ -192,7 +193,7 @@ impl Server {
         {
             self.retired.pop_front();
         }
-        for i in 0..ATHLETES {
+        for i in 0..self.game.count() {
             if self.clients[i]
                 .as_ref()
                 .is_some_and(|p| self.tick - p.seen > TIMEOUT)
@@ -202,7 +203,7 @@ impl Server {
         }
         if self.players() == 0 {
             if self.game.tick != 0 {
-                self.game = Match::new(self.game.mode);
+                self.game = Match::with_teams(self.game.mode, self.game.teams);
                 self.restart = 0;
             }
             return Ok(());
@@ -215,7 +216,7 @@ impl Server {
         if self.game.winner.is_some() {
             self.restart += 1;
             if self.restart >= 6 * 120 {
-                self.game = Match::new(self.game.mode);
+                self.game = Match::with_teams(self.game.mode, self.game.teams);
                 self.restart = 0;
             }
         }
@@ -224,7 +225,7 @@ impl Server {
                 .clients
                 .iter()
                 .enumerate()
-                .fold(0u8, |m, (i, p)| m | (u8::from(p.is_some()) << i));
+                .fold(0u128, |m, (i, p)| m | (u128::from(p.is_some()) << i));
             for (i, slot) in self.clients.iter().enumerate() {
                 let Some(p) = slot else { continue };
                 let packet = pack_snapshot(
@@ -235,7 +236,8 @@ impl Server {
                         slot: i,
                         ack: p.ack,
                         echoed: p.stamp,
-                        peers: mask | (u8::from(waiting) << 7),
+                        peers: mask,
+                        waiting,
                     },
                     &self.key,
                 );
@@ -280,16 +282,19 @@ pub struct ServerThread {
 }
 impl ServerThread {
     pub fn start(address: SocketAddr, mode: Mode) -> io::Result<Self> {
-        Self::create(address, mode, false)
+        Self::create(address, mode, false, Teams::default())
     }
     pub fn lobby(address: SocketAddr, mode: Mode) -> io::Result<Self> {
-        Self::create(address, mode, true)
+        Self::lobby_with_teams(address, mode, Teams::default())
+    }
+    pub fn lobby_with_teams(address: SocketAddr, mode: Mode, teams: Teams) -> io::Result<Self> {
+        Self::create(address, mode, true, teams)
     }
     pub fn launch(&self) {
         self.waiting.store(false, Ordering::Release);
     }
-    fn create(address: SocketAddr, mode: Mode, lobby: bool) -> io::Result<Self> {
-        let server = Server::bind(address, mode)?;
+    fn create(address: SocketAddr, mode: Mode, lobby: bool, teams: Teams) -> io::Result<Self> {
+        let server = Server::with_teams(address, mode, teams)?;
         let invite = server.invite();
         let waiting = server.waiting.clone();
         waiting.store(lobby, Ordering::Release);
