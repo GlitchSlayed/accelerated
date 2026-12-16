@@ -40,6 +40,8 @@ mod pulse;
 #[cfg(feature = "desktop")]
 mod scene;
 #[cfg(feature = "desktop")]
+mod skate;
+#[cfg(feature = "desktop")]
 mod sound;
 #[cfg(feature = "desktop")]
 mod stadium;

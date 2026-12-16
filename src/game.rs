@@ -269,7 +269,7 @@ fn crossing_study(ticks: u32) -> Match {
     let mut inputs = [Some(Input::default()); ATHLETES];
     for (i, x, frame) in [(0, -1., 3), (1, 1., 9)] {
         let r = &mut game.runners[i];
-        r.p = Vec3::new(x * 0.97, 0.02, -5.);
+        r.p = Vec3::new(x * 0.97, 0.02, -11.);
         r.aim = Vec3::new(x * 0.238, 0., 1.).normalize();
         r.v = Vec3::new(-x * 17.8, 0., 6.);
         r.ride.frame = frame;

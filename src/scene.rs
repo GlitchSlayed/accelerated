@@ -413,8 +413,9 @@ fn viewpoint(s: &mut Session, g: &Match, dt: f32) -> Transform {
         return Transform::from_xyz(0.15, 1.08, -3.17).looking_at(v(0.08, 1.023, 0.), Vec3::Y);
     }
     if s.view == View::Crossing {
-        s.fov = 0.818;
-        return Transform::from_xyz(2.06, 1.78, -0.83).looking_at(v(0., 0.69, -4.52), Vec3::Y);
+        s.fov = 0.740;
+        return Transform::from_xyz(3.712, 1.942, -5.743)
+            .looking_at(v(-0.336, 0.61, -10.416), Vec3::Y);
     }
     if s.view == View::Pulse {
         s.fov = 0.586;
@@ -545,13 +546,17 @@ pub fn venue(
 pub fn sync(
     mut s: ResMut<Session>,
     g: Res<Match>,
-    clock: (Res<Time>, Local<crate::kinetics::Animator>),
+    clock: (
+        Res<Time>,
+        Local<crate::kinetics::Animator>,
+        Local<crate::fleet::Springs>,
+    ),
     mut lights: Query<&mut Visibility, (With<Studio>, Without<Part>)>,
     mut cameras: Query<OrbitCamera<'_>, (With<PilotCamera>, Without<Part>)>,
     fleet: Res<crate::fleet::Library>,
     mut pieces: Query<Visual<'_>, Without<PilotCamera>>,
 ) {
-    let (time, mut animation) = clock;
+    let (time, mut animation, mut springs) = clock;
     let dt = if s.strip {
         crate::game::STRIP_JUMP as f32 * accelerated::sim::DT
     } else if s.capture.is_some() {
@@ -591,6 +596,7 @@ pub fn sync(
     let t = s.elapsed;
     let poses: [Option<Transform>; ATHLETES] = std::array::from_fn(|i| pose(&g, &s, i));
     let motion = animation.sample(&s, me, carrying, hands, dt);
+    let tilts = springs.sample(&g, dt, s.smoothing && !studio);
     let grip = |sign: f32, attachment: bool| s.camera * motion.pose(sign, attachment);
     for (part, mut tf, mut vis, mut mesh) in &mut pieces {
         let next = match *part {
@@ -666,17 +672,9 @@ pub fn sync(
                             p += s.view_offset;
                         }
                         let yaw = (-rider.aim.x).atan2(-rider.aim.z);
-                        let roll = if rider.ride.spec().drive == accelerated::convoy::Drive::Air {
-                            -0.005 * rider.v.dot(Quat::from_rotation_y(yaw) * Vec3::X)
-                        } else {
-                            0.
-                        };
-                        Transform::from_translation(p).with_rotation(Quat::from_euler(
-                            EulerRot::YXZ,
-                            yaw,
-                            0.,
-                            roll,
-                        ))
+                        let tilt = tilts[i];
+                        Transform::from_translation(p + Vec3::Y * tilt.y)
+                            .with_rotation(Quat::from_euler(EulerRot::YXZ, yaw, tilt.x, tilt.z))
                     })
             }
             Part::Body(i) => poses[i],

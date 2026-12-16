@@ -5,7 +5,7 @@ rust-version = "1.88"
 version = "0.1.0"
 publish = false
 license-file = "LICENSE"
-description = "Orbitbreak: an original 3v3 momentum sport in a breakable sky arena"
+description = "Accelerated: a momentum sport with breakable courts, direct multiplayer and Freight Relay"
 
 [dependencies]
 blake3 = "1.8.2"

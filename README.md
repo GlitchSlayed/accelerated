@@ -130,6 +130,10 @@ Pick **Freight Relay** under Playlists or Create Room. For a dedicated server us
 - Near a friendly crew frame, hold **E** or the right mouse button to ride. Release to leave. If every exit is blocked, you stay seated until a clear spot opens. Each compatible frame currently carries one passenger. **Left mouse** uses the assigned rig, or throws the core if you have it. **F** passes.
 - Four outer modules can break away. Lost modules reduce drive, steering, boost and air lift in that order. Your shield recovers but the modules stay off until repaired or reprinted. **Z** on Weaver repairs a nearby group, one module per vehicle. On Vesper it restores shields at the nearest side relay. Both actions share the boost cooldown.
 
+![Mistral and Weaver trading paint in a staged Freight Relay crossing](docs/media/skates.png)
+
+Mistral carries low split skids. Vesper has paired violet signal vanes and Weaver carries the casting shop’s twin repair spools. The chassis leans under steering, braking and landing, but the movement never alters the hit area. Turn off camera motion with **F2** to remove the extra movement.
+
 Meet the [ten original frames and their workshops](docs/FIELD_GUIDE.md#freight-relay). The server resolves arcade-style vehicle contact. Heavier frames give less ground. Riders do not count as a second vehicle, and a high flier can pass over a ground frame. Scrapes do not drain shields or break modules. The contact proxy is round, so cosmetic fins can still pass through each other. Large matches still need human playtests.
 
 ## Closed Circuit

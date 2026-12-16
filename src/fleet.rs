@@ -35,6 +35,9 @@ impl Library {
 pub fn build(side: usize, index: usize, part: usize) -> Model {
     let mut m = Model::default();
     let spec = &FLEET[index];
+    if spec.drive == Drive::Skate {
+        return crate::skate::build(side, index, part);
+    }
     let paint = [0x285563, 0x823523][side];
     let flare = accent(side);
     let trim = [
@@ -190,22 +193,7 @@ pub fn build(side: usize, index: usize, part: usize) -> Model {
                         );
                     }
                 }
-                Drive::Skate => {
-                    m.hull(
-                        v(x, y + 0.068, -0.138),
-                        v(0.416, 0.38, 2.26),
-                        0.73,
-                        0.64,
-                        v(0., 0., 0.237),
-                        paint,
-                    );
-                    m.glow(v(x, y - 0.137, -1.2), v(x, y - 0.137, 0.746), 0.059, flare);
-                    for j in [-1., 1.] {
-                        let p = v(x, 0.256, j * 0.688);
-                        m.ring(p, Vec3::Y, 0.328, 0.118, INK, 1.);
-                        m.ring(p - Vec3::Y * 0.057, Vec3::Y, 0.261, 0.047, trim, 3.);
-                    }
-                }
+                Drive::Skate => unreachable!("skates have their own mesh set"),
                 Drive::Air => {
                     let lift = if index == 6 { 0.58 } else { 0.187 };
                     let tip = v(x * 2.21, y + lift, 0.327);
@@ -268,16 +256,6 @@ pub fn build(side: usize, index: usize, part: usize) -> Model {
                 paint,
             );
             match index {
-                3 | 5 | 9 => {
-                    let p = v(0., y + 0.88, 0.337);
-                    let n = if index == 5 { Vec3::X } else { Vec3::Z };
-                    m.ring(p, n, 0.446, 0.078, INK, 1.);
-                    m.ring(p, n, 0.398, 0.038, trim, 3.);
-                    if index == 9 {
-                        m.glow(p - Vec3::X * 0.233, p + Vec3::X * 0.233, 0.086, trim);
-                        m.glow(p - Vec3::Y * 0.227, p + Vec3::Y * 0.227, 0.086, trim);
-                    }
-                }
                 1 | 4 | 8 => {
                     m.arc(
                         v(0., y + 0.826, 0.314),
@@ -489,33 +467,7 @@ fn layer(m: &mut Model, side: usize, index: usize, part: usize, span: f32, long:
                         }
                     }
                 }
-                Drive::Skate => {
-                    for n in 0..6 {
-                        let c = v(x, y + 0.25, n as f32 * 0.333 - 0.89);
-                        m.hull(
-                            c,
-                            v(0.437, 0.153, 0.31),
-                            0.39,
-                            0.75,
-                            Vec3::Z * 0.116,
-                            if n == 3 { finish } else { ceramic },
-                        );
-                        m.bar(
-                            c + v(0.207 * f, -0.068, 0.11),
-                            c + v(0.218 * f, -0.073, -0.094),
-                            0.044,
-                            seam,
-                        );
-                    }
-                    m.beam(
-                        v(x * 0.66, y + 0.11, 0.87),
-                        v(x * 1.33, y + 0.603, 1.20),
-                        0.332,
-                        0.069,
-                        steel,
-                        1.,
-                    );
-                }
+                Drive::Skate => unreachable!("skates have their own mesh set"),
                 Drive::Air => {
                     let lift = if index == 6 { 0.58 } else { 0.187 };
                     let tip = v(x * 2.21, y + lift, 0.327);
@@ -847,4 +799,93 @@ pub fn scrape() -> Model {
         m.beam(at, tip, 0.016, 0.012, color, 4.8);
     }
     m
+}
+
+/// Filter world velocity changes once per visible craft, not once per
+/// attached module. It never contributes forces to the shared simulation.
+#[derive(Default, Clone, Copy)]
+struct Suspension {
+    previous: Option<(u8, Vec3)>,
+    displacement: Vec3,
+    velocity: Vec3,
+}
+#[derive(Default)]
+pub struct Springs(Vec<Suspension>);
+
+impl Springs {
+    pub fn sample(
+        &mut self,
+        game: &accelerated::sim::Match,
+        dt: f32,
+        enabled: bool,
+    ) -> [Vec3; accelerated::sim::ATHLETES] {
+        use accelerated::sim::{ATHLETES, Mode};
+        if !enabled || game.mode != Mode::Convoy {
+            self.0.clear();
+            return [Vec3::ZERO; ATHLETES];
+        }
+        self.0.resize(game.count(), Suspension::default());
+        let mut out = [Vec3::ZERO; ATHLETES];
+        for (i, spring) in self.0.iter_mut().enumerate() {
+            let r = game.runners[i];
+            if !game.active(i) || r.ride.driver.is_some() {
+                *spring = Suspension::default();
+                continue;
+            }
+            let local = Quat::from_rotation_y(-(-r.aim.x).atan2(-r.aim.z));
+            let drift = local * r.v;
+            let last = match spring.previous {
+                Some((id, v)) if id == r.ride.frame => v,
+                _ => {
+                    *spring = Suspension::default();
+                    r.v
+                }
+            };
+            let step = dt.clamp(0.0001, 0.0667);
+            let a = local * (r.v - last) / step;
+            let (side, up, tilt) = match r.ride.spec().drive {
+                Drive::Track => (0.0008, 0.0008, 0.0001),
+                Drive::Skate => (0.0029, 0.0, 0.00025),
+                Drive::Air => (0.0062, 0.0071, 0.00034),
+            };
+            let target = v(
+                (-a.z * 0.00066 + up * drift.y).clamp(-0.084, 0.084),
+                (-a.y * tilt).clamp(-0.043, 0.036),
+                (-side * drift.x - a.x * 0.00051).clamp(-0.18, 0.18),
+            );
+            // Closed-form critically damped spring; stable under long frames.
+            let omega = 18.;
+            let decay = (-omega * step).exp();
+            let dx = spring.displacement - target;
+            let impulse = spring.velocity + dx * omega;
+            spring.displacement = target + (dx + impulse * step) * decay;
+            spring.velocity = (spring.velocity - impulse * (omega * step)) * decay;
+            spring.previous = Some((r.ride.frame, r.v));
+            out[i] = spring.displacement;
+        }
+        out
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use accelerated::sim::{Match, Mode};
+    #[test]
+    fn suspension_is_bounded_resets_on_frame_change_and_respects_comfort() {
+        let mut game = Match::new(Mode::Convoy);
+        let mut springs = Springs::default();
+        game.runners[0].ride.frame = 6;
+        game.runners[0].v = Vec3::X * 29.;
+        let before = game.runners[0].p;
+        for dt in [0.005, 0.012, 0.015, 0.08, 0.13] {
+            let d = springs.sample(&game, dt, true)[0];
+            assert!(d.z < 0. && d.is_finite() && d.length() < 0.22);
+        }
+        assert_eq!(before, game.runners[0].p);
+        game.runners[0].ride.frame = 2;
+        game.runners[0].v = Vec3::ZERO;
+        assert_eq!(springs.sample(&game, 0.015, true)[0], Vec3::ZERO);
+        game.runners[0].v = Vec3::Y * 19.;
+        assert_eq!(springs.sample(&game, 0.02, false)[0], Vec3::ZERO);
+    }
 }
