@@ -129,7 +129,9 @@ impl Arena {
         Self::stretch(Self::new(), stretch)
     }
     pub fn field(teams: crate::format::Teams) -> Self {
-        if teams.lantern() {
+        if teams.bell() {
+            Self::stretch(Self::bell(), teams.stretch())
+        } else if teams.lantern() {
             Self::stretch(Self::lantern(), teams.stretch())
         } else if teams.siltglass() {
             Self::stretch(Self::siltglass(), teams.stretch())
@@ -143,6 +145,55 @@ impl Arena {
             Self::scaled(teams.stretch())
         }
     }
+    /// Bell Throat: four suspended quarters form a perimeter track.
+    /// Two axial approaches and one off-axis incline lead to it from
+    /// the middle. Each is independent of the four outer return ramps.
+    /// Leave the underlying 60 deck slots untouched for a low rotation.
+    pub fn bell() -> Self {
+        let mut a = Self::new();
+        let mut docks = [0; 2];
+        for (id, t) in a.tiles.iter_mut().enumerate() {
+            let v = Vec3::new;
+            let x = t.at.x.signum();
+            let z = t.at.z.signum();
+            let same = x == z;
+            let depth = t.at.z.abs();
+            let (at, size) = match t.kind {
+                Kind::Pillar if depth == 12. && same => {
+                    docks[usize::from(x > 0.)] = id;
+                    (v(x * 13.35, 3.8, 0.), v(7.7, 0.4, 20.2))
+                }
+                Kind::Pillar if depth == 12. => (v(0., 3.8, z * 14.04), v(34.4, 0.4, 7.88)),
+                Kind::Pillar if depth == 0. => (v(x * 5.35, 2.67, x * 19.65), v(8.2, 5.34, 0.77)),
+                Kind::Canopy if depth == 12. && same => {
+                    (v(x * 7.6, 3.8, z * 6.5), v(3.8, 0.4, 3.36))
+                }
+                Kind::Canopy if depth == 12. => (v(x * 5.2, 6.74, z * 4.8), v(0.73, 5.5, 5.32)),
+                Kind::Cover if depth == 6. && same => {
+                    t.grade = Vec3::X * (x * 4. / 7.5);
+                    (v(x * 5.75, 2., 0.), v(7.5, 4., 3.84))
+                }
+                Kind::Cover if depth == 6. && x > 0. => {
+                    t.grade = Vec3::NEG_Z * (4. / 7.5);
+                    (v(4.5, 2., -6.35), v(3.28, 4., 7.5))
+                }
+                Kind::Cover if depth == 6. => (v(-0.22, 8.8, 0.07), v(2.3, 5.5, 2.3)),
+                Kind::Cover => {
+                    t.grade = Vec3::Z * (-z * 0.5);
+                    (v(x * 12.4, 2., z * 21.98), v(4.1, 4., 8.))
+                }
+                _ => continue,
+            };
+            t.at = at;
+            t.half = size * 0.5;
+            if t.grade != Vec3::ZERO {
+                a.ramps.push(id);
+            }
+        }
+        a.ports = Some(docks);
+        a
+    }
+
     /// Lantern Cut: the mezzanines exchange passengers via two diagonal
     /// piers above the running lanes. Signal boxes and ramps are independent
     /// fracture slots: breaking a grapple anchor doesn't delete its approaches.

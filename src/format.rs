@@ -13,12 +13,14 @@ pub enum Course {
     Perihelion,
     Siltglass,
     LanternCut,
+    BellThroat,
 }
 impl Course {
     pub fn allows(self, mode: crate::sim::Mode) -> bool {
         use crate::sim::Mode;
         match self {
             Self::Standard => true,
+            Self::BellThroat => matches!(mode, Mode::Circuit | Mode::Relay),
             Self::LanternCut => matches!(mode, Mode::Relay | Mode::Break),
             Self::Siltglass => matches!(mode, Mode::Slipstream | Mode::Practice),
             Self::Perihelion => matches!(mode, Mode::Relay | Mode::Convoy),
@@ -43,6 +45,7 @@ impl Teams {
     pub fn on(self, course: Course) -> Option<Self> {
         let eligible = match course {
             Course::Standard => true,
+            Course::BellThroat => (12..=24).contains(&self.size()),
             Course::LanternCut => (6..=12).contains(&self.size()),
             Course::Siltglass => (2..=4).contains(&self.size()),
             Course::Perihelion => self.size() >= 32,
@@ -58,6 +61,7 @@ impl Teams {
             Course::Perihelion,
             Course::Siltglass,
             Course::LanternCut,
+            Course::BellThroat,
         ]
         .into_iter()
         .filter(move |c| c.allows(mode))
@@ -75,6 +79,9 @@ impl Teams {
         let mut choices = self.variants(mode);
         choices.find(|v| *v == self);
         choices.next().unwrap_or_else(|| self.standard())
+    }
+    pub fn bell(self) -> bool {
+        self.1 == Course::BellThroat
     }
     pub fn lantern(self) -> bool {
         self.1 == Course::LanternCut
@@ -137,6 +144,9 @@ impl Teams {
         Vec3::new(self.scale(), 1., self.scale())
     }
     pub fn court(self) -> &'static str {
+        if self.bell() {
+            return "Bell Throat";
+        }
         if self.lantern() {
             return "Lantern Cut";
         }
@@ -166,7 +176,14 @@ impl Teams {
     }
     pub fn spawn(self, i: usize) -> Vec3 {
         let rank = i / 2;
-        let (x, z) = if self.lantern() {
+        let (x, z) = if self.bell() {
+            // A mirrored vestibule off the goal axis, with two exits around
+            // the baffle. The back row stays short of the starting gate.
+            (
+                2.95 + 1.37 * (rank % 5) as f32,
+                21.16 + 0.97 * (rank / 5) as f32,
+            )
+        } else if self.lantern() {
             // Twin alcoves. Leave a clear lane around each side of the concourse.
             let x = [7.1, 9.05, 11.][rank / 2 % 3];
             (

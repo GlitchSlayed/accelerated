@@ -51,6 +51,21 @@ fn port_loopback() {
         .unwrap();
     run_loopback(Mode::Convoy, teams);
 }
+#[test]
+#[ignore = "Local-only six-second samples at each named alternate court's room limit"]
+fn alternate_courts_loopback() {
+    use accelerated::format::Course;
+    for (court, players, playlist) in [
+        (Course::Fusebox, 2, Mode::Circuit),
+        (Course::Siltglass, 4, Mode::Slipstream),
+        (Course::Ravel, 8, Mode::Break),
+        (Course::LanternCut, 12, Mode::Relay),
+        (Course::BellThroat, 24, Mode::Circuit),
+        (Course::Perihelion, 64, Mode::Convoy),
+    ] {
+        run_loopback(playlist, Teams::new(players).unwrap().on(court).unwrap());
+    }
+}
 fn run_loopback(mode: Mode, size: Teams) {
     let mut server = Server::with_teams("127.0.0.1:0".parse().unwrap(), mode, size).unwrap();
     let invite = server.invite();
@@ -96,25 +111,28 @@ fn run_loopback(mode: Mode, size: Teams) {
     samples.sort_unstable();
     let pct = |x: usize| samples[(samples.len() - 1) * x / 100];
     println!(
-        "clients={} ticks={ticks} wall_s={seconds:.3} p50_us={} p95_us={} p99_us={} max_us={} over_8ms={steps_over_budget} bytes={} peer_kbps={:.1} max_packet={} min_snapshots={low} total_gaps={gaps} min_ack={ack}",
+        "course={:?} clients={} ticks={ticks} wall_s={seconds:.3} p50_us={} p95_us={} p99_us={} max_us={} over_8ms={steps_over_budget} bytes={} peer_kbps={:.1} max_packet={} min_snapshots={low} total_gaps={gaps} min_ack={ack}",
+        size.course(),
         server.players(),
         pct(50),
         pct(95),
         pct(99),
         pct(100),
         server.bytes_sent,
-        server.bytes_sent as f64 * 8. / seconds / 128_000.,
+        server.bytes_sent as f64 * 8. / seconds / (size.slots() as f64 * 1000.),
         server.peak_datagram
     );
-    assert_eq!(server.players(), 128);
+    assert_eq!(server.players(), size.slots());
     assert!(server.peak_datagram <= 1200 && low >= 170 && ack > 700);
     let mask = clients
         .iter()
         .fold(0u128, |bits, (p, _)| bits | (1u128 << p.slot.unwrap()));
-    assert_eq!(mask, u128::MAX);
+    let expected = u128::MAX >> (128 - size.slots());
+    assert_eq!(mask, expected);
     for (peer, g) in &clients {
-        assert_eq!(peer.peers, u128::MAX);
-        assert_eq!(g.count(), 128);
+        assert_eq!(peer.peers, expected);
+        assert_eq!(g.count(), size.slots());
+        assert_eq!(g.teams, size);
         assert_eq!(g.mode, mode);
         if mode == Mode::Convoy {
             let me = peer.slot.unwrap();

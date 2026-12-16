@@ -37,6 +37,7 @@ pub enum Venue {
     Perihelion,
     Siltglass,
     Station,
+    Archive,
 }
 #[derive(Component, Clone, Copy)]
 pub enum Part {
@@ -214,6 +215,17 @@ pub fn setup(
             Transform::default(),
             Visibility::Hidden,
         ));
+        // A runner can legitimately cross another at the core. Fade only
+        // the pieces entering the eye instead of rendering scaled-up faces
+        // through the reticle. Never apply this to the objective, local
+        // hands or court. The shadow and simulation use the same entities.
+        if matches!(kind, Part::Body(_) | Part::Leg(..) | Part::Rig(..)) {
+            obj.insert(bevy::camera::visibility::VisibilityRange {
+                start_margin: 0.53..0.96,
+                end_margin: 4096.0..4096.0,
+                use_aabb: true,
+            });
+        }
         if !lit
             || matches!(
                 kind,
@@ -382,6 +394,11 @@ fn viewpoint(s: &mut Session, g: &Match, dt: f32) -> Transform {
         s.fov = 0.695;
         return Transform::from_xyz(-0.068, 0.853, -3.18).looking_at(v(0., 1.026, 0.), Vec3::Y);
     }
+    if s.view == View::Sky && g.teams.bell() {
+        s.fov = 1.19;
+        let at = v(3.44, 2.9, 3.73) * g.field().stretch();
+        return Transform::from_translation(at).looking_at(at + v(-0.19, 1.74, -0.43), Vec3::Y);
+    }
     if s.view == View::Sky {
         s.fov = 1.035;
         let at = v(1.5, 4.4, 17.) * g.field().scale().max(1.);
@@ -391,6 +408,11 @@ fn viewpoint(s: &mut Session, g: &Match, dt: f32) -> Transform {
         s.fov = 1.091;
         return Transform::from_translation(v(12.77, 18.4, 21.84) * g.field().scale())
             .looking_at(v(-1.64, 0.65, -2.12), Vec3::Y);
+    }
+    if s.view == View::Arena && g.teams.bell() {
+        s.fov = 1.262;
+        return Transform::from_translation(v(6.63, 28.7, 20.7) * g.field().stretch())
+            .looking_at(v(-1.2, 1.1, -0.62), Vec3::Y);
     }
     if s.view == View::Arena && g.teams.lantern() {
         s.fov = 1.13;
@@ -489,12 +511,15 @@ pub fn venue(
     let site = crate::deck::Layout::new(g.teams.course(), s.stadium).site;
     let stadium = site == Venue::Stadium;
     let salt = site == Venue::Siltglass;
+    let archive = site == Venue::Archive;
     let rain = site == Venue::Station;
     if *last == Some(site) {
         return;
     }
     *last = Some(site);
-    ambient.brightness = if rain {
+    ambient.brightness = if archive {
+        183.
+    } else if rain {
         174.
     } else if salt {
         256.
@@ -507,6 +532,8 @@ pub fn venue(
         light.illuminance = match (stadium, light.color == rgb(0xffcf9d)) {
             (true, true) => 5290.,
             (true, false) => 5680.,
+            (false, true) if archive => 4580.,
+            (false, false) if archive => 3220.,
             (false, true) if rain => 2260.,
             (false, false) if rain => 4730.,
             (false, true) if salt => 9700.,
@@ -615,6 +642,7 @@ pub fn sync(
             Part::Sky(which) if which != site => None,
             Part::Board(i, n) => (stadium && !studio && g.score[i] == n)
                 .then(|| Transform::from_scale(Vec3::splat(g.field().scale().max(1.)))),
+            Part::Sky(Venue::Archive) => Some(Transform::from_scale(g.field().stretch())),
             Part::Lamps | Part::Sky(_) => Some(Transform::from_scale(Vec3::splat(
                 g.field().scale().max(1.),
             ))),

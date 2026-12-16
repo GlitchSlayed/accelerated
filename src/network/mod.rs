@@ -12,7 +12,7 @@ use std::str::FromStr;
 pub const PORT: u16 = 38130;
 const MAX_DGRAM: usize = 1200;
 const REDUNDANCY: usize = 10;
-const ROOM_FORMAT: &[u8; 4] = b"ORBA";
+const ROOM_FORMAT: &[u8; 4] = b"ORBB";
 const SNAP_INTERVAL: u64 = 4;
 const TIMEOUT: u64 = 5 * 120;
 const CODEBOOK: &[u8] = b"23456789abcdefghjkmnpqrstuvwxyz";

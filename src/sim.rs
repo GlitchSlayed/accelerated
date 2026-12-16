@@ -495,7 +495,7 @@ impl Match {
         let mut p = relay_for(x) * self.field().stretch();
         if let Some(id) = self.arena.dock(x) {
             let t = self.arena.tiles[id];
-            if self.teams.lantern() {
+            if self.teams.lantern() || self.teams.bell() {
                 p.x = t.at.x;
                 p.z = t.at.z;
             }
@@ -733,6 +733,55 @@ impl Match {
                 destination = v(side_sign * 5.6, attack(side) * 13.35);
             }
         }
+        if self.teams.bell() {
+            let k = self.teams.scale();
+            let x = r.p.x / k;
+            let z = r.p.z / k;
+            let v = |x: f32, z: f32| Vec3::new(x * k, 1., z * k);
+            let end = z.signum();
+            let wing = if x.abs() < 0.32 {
+                attack(side)
+            } else {
+                x.signum()
+            };
+            // Direct arrivals head for the concourse. A rotating group
+            // takes the longer, high return rather than crowding one entry.
+            if z.abs() > 19.13 && x * end > 0.94 && x * end < 9.8 && destination.z * end < 18.9 * k
+            {
+                destination = if rank >= 3 && !has {
+                    v(end * 11.97, end * 27.86)
+                } else {
+                    v(-0.21 * end, 21.32 * end)
+                };
+            } else if has && self.mode.relay() && self.ball.charged != Some(side) {
+                let pad = self.relay(wing);
+                if r.p.y > 3.79 || pad.y < 2. || (x.abs() > 1.16 && z.abs() < 1.66) {
+                    destination = pad;
+                } else if x.abs() > 9.55 && z.abs() < 2.8 {
+                    destination = v(wing * 9.9, end * 4.77);
+                } else if x.abs() > 2. && z.abs() < 2.5 {
+                    destination = v(wing * 2.2, end * 3.61);
+                } else {
+                    destination = v(wing * 0.64, 0.);
+                }
+            } else if has {
+                if z * attack(side) < 17. && x.abs() > 2. {
+                    destination = v(-attack(side) * 2.9, attack(side) * 17.6);
+                }
+            } else if rank >= 3 && r.p.y > 3.8 {
+                destination = self.relay(wing);
+            } else if rank >= 3 && x * end > 9.68 && z.abs() > 17.2 {
+                destination = if x.abs() < 10.12 && z.abs() < 26.34 {
+                    v(9.98 * end, 27.42 * end)
+                } else if x.abs() < 11.56 && z.abs() >= 26.12 {
+                    v(12.45 * end, 26.85 * end)
+                } else {
+                    v(12.4 * end, 14.1 * end)
+                };
+            } else if rank < 2 && z.abs() > 9.4 && destination.z * end < 8. * k {
+                destination = v(0., 0.);
+            }
+        }
         if self.teams.lantern() {
             let k = self.teams.scale();
             let here = r.p / k;
@@ -900,6 +949,7 @@ impl Match {
             && to.length() > 5.
             && !self.teams.perihelion()
             && !self.teams.lantern()
+            && !self.teams.bell()
         {
             to.x += phase.sin().signum() * to.length() * 0.34;
         }
@@ -935,7 +985,7 @@ impl Match {
         let dash = r.dash_cd == 0.
             && to.length() > 7.
             && (has || (self.tick + 47 * phase_slot as u64) % 257 == 31);
-        let transfer = (self.teams.perihelion() || self.teams.lantern())
+        let transfer = (self.teams.perihelion() || self.teams.lantern() || self.teams.bell())
             && has
             && !drive
             && self.ball.charged == Some(side);
@@ -961,12 +1011,22 @@ impl Match {
             dist < 18.
                 && (dist < 4.0 || forward.dot(horizontal(rival)) > 0.58)
                 && (self.tick + i as u64 * 37) % interval < 47
+        } else if self.teams.bell() {
+            // On the drum, overlapping sightlines would let all 48 bots
+            // instantly react to the same crossing. Stagger attention:
+            // the low escorts prize possession, the high group looks up
+            // from its assigned route for only part of each rotation.
+            let follows = horizontal(rival).dot(wish) > 0.21 || dist < 4.8;
+            let interval = if rank < 3 { 278 } else { 211 };
+            let focus = (self.tick + 47 * i as u64) % interval;
+            let crossing = if rank < 3 { 36 } else { 57 };
+            follows && focus < crossing && dist < 24.
         } else {
             dist < 32.
         };
         // Wide port patrols need time to turn toward an approaching
         // runner. They no longer react to a full 360 degrees every step.
-        let engaged = !(self.teams.perihelion() || self.teams.lantern())
+        let engaged = !(self.teams.perihelion() || self.teams.lantern() || self.teams.bell())
             || drive
             || (horizontal(rival).dot(horizontal(r.v)) > 0.08
                 && (self.tick + 43 * i as u64) % 91 < 43)
@@ -974,7 +1034,7 @@ impl Match {
         // Only contest possession inside the concourse. Blind strikes
         // at a loose core would bounce it out of the atrium before a pickup.
         let engaged = engaged
-            && (!self.teams.lantern()
+            && ((!self.teams.lantern() && !self.teams.bell())
                 || self.ball.holder.is_some()
                 || self.ball.pos.distance_squared(r.p) > 81.);
         let tag = r.rig.emitter() && !has && in_arc && self.arena.clear(r.eye(), r.mid() + rival);
@@ -985,7 +1045,10 @@ impl Match {
         if has
             && (!self.mode.relay() || self.ball.charged == Some(side))
             && self.teams.size() > 3
-            && ((self.mode != Mode::Convoy && !self.teams.perihelion() && !self.teams.lantern())
+            && ((self.mode != Mode::Convoy
+                && !self.teams.perihelion()
+                && !self.teams.lantern()
+                && !self.teams.bell())
                 || r.shield < 0.28)
             && dist < 5.3
             && (self.tick + i as u64).is_multiple_of(7)
@@ -1026,10 +1089,11 @@ impl Match {
             dash,
             strike: !has
                 && (tag
-                    || (dist < 3.5 && engaged && (!drive || in_arc))
+                    || (dist < 3.5 && engaged && ((!drive && !self.teams.bell()) || in_arc))
                     || (obstacle
                         && !self.teams.perihelion()
                         && !self.teams.lantern()
+                        && !self.teams.bell()
                         && r.v.length() < 2.
                         && (!drive || r.ride.frame != 4))),
             ..Default::default()

@@ -1,3 +1,4 @@
+mod support;
 use accelerated::{
     arena::{Arena, HEIGHT, Kind, R},
     format::{Course, Teams},
@@ -5,6 +6,7 @@ use accelerated::{
     sim::{ATHLETES, Input, Match, Mode, Runner, flat, team},
 };
 use bevy::prelude::*;
+use support::walk;
 
 fn station(n: usize) -> Teams {
     Teams::new(n).unwrap().on(Course::LanternCut).unwrap()
@@ -66,35 +68,6 @@ fn a_train_does_not_erase_ravel_and_screens_both_platforms() {
             }
         }
     }
-}
-
-// Steer with the same grounded input as a player. Release early at each
-// transfer: an instantaneous stop would hide a bad handoff between slopes.
-fn walk(r: &mut Runner, a: &Arena, goal: Vec3) {
-    for _ in 0..720 {
-        let to = flat(goal - r.p);
-        let speed = flat(r.v).length();
-        if to.length() < 0.31 && speed < 0.4 {
-            return;
-        }
-        let wish = if to.length() < 0.2 + speed * speed / 150. {
-            Vec3::ZERO
-        } else {
-            to.normalize_or_zero()
-        };
-        r.step(
-            a,
-            Input {
-                wish,
-                aim: wish,
-                ..default()
-            },
-            Mode::Relay,
-            true,
-        );
-        assert!(r.p.y >= -0.02);
-    }
-    panic!("missed {goal:?} at {:?}", r.p);
 }
 
 #[test]

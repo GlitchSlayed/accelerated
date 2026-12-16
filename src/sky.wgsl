@@ -81,7 +81,32 @@ fn cut_sky(d:vec3<f32>)->vec3<f32>{
     return mix(vec3<f32>(0.023,0.038,0.062),col,smoothstep(-0.067,0.06,d.y));
 }
 
+// Oblique crescent through the old archive's ventilation well.
+fn archive_sky(d:vec3<f32>)->vec3<f32>{
+    let up=max(d.y,0.);
+    let p=d.xz/(up+0.088);
+    let zenith=vec3<f32>(0.009,0.014,0.038);
+    let disk=normalize(vec3<f32>(-0.042,1.,-0.063));
+    let occluder=normalize(vec3<f32>(-0.058,1.,-0.03));
+    let radius=length(d-disk);
+    let front=length(d-occluder);
+    let glow=vec3<f32>(1.38,0.672,0.32);
+    let sky=vec3<f32>(0.269,0.391,0.583);
+    let veil=stream(p*vec2<f32>(2.81,3.91)+vec2<f32>(5.2,0.96));
+    let rift=stream(p*vec2<f32>(16.,5.4)+vec2<f32>(0.79,0.94));
+    let rim=exp(-55.*abs(radius-0.191));
+    let sun=1.-smoothstep(0.19,0.193,radius);
+    let night=1.-smoothstep(0.185,0.189,front);
+    let dusk=zenith+sky*(0.64+veil*0.53)*exp(-up*4.1);
+    let halo=glow*(1.32*rim+4.4*sun+0.32*exp(-6.7*radius));
+    let corona=exp(-76.*abs(front-0.186));
+    let disk_light=mix(dusk+halo,zenith*0.57,night)+glow*corona*0.53;
+    let vapor=smoothstep(0.55,0.77,veil*0.73+rift*0.27);
+    return mix(disk_light,sky*0.16+glow*0.08,vapor*0.69);
+}
+
 fn ceiling(d:vec3<f32>)->vec3<f32> {
+    if mood.y < -0.5 {return archive_sky(d);}
     if mood.x < -0.5 {return cut_sky(d);}
     if mood.z>0.5 { return salt_sky(d); }
     let blue=mood.x;

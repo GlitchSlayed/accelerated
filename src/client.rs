@@ -1,6 +1,8 @@
 // Included at the root of both the native executable and mobile library.
 #[path = "art.rs"]
 pub(crate) mod art;
+#[path = "belfry.rs"]
+pub(crate) mod belfry;
 #[path = "brand.rs"]
 pub(crate) mod brand;
 #[path = "deck.rs"]

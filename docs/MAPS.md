@@ -1,6 +1,6 @@
 # Seven courts
 
-Six collision layouts run in the current build: **Standard**, **Ravel**, **Fusebox**, **Siltglass**, **Lantern Cut** and the experimental **Perihelion**. The host chooses the layout. A local stadium venue on Standard does not add the bank. Bell Throat remains a proposal. Its counts and tests are targets, not measurements.
+Seven collision layouts run in the current build: **Standard**, **Ravel**, **Fusebox**, **Siltglass**, **Lantern Cut**, **Bell Throat** and the experimental **Perihelion**. The host chooses the layout. A local stadium venue on Standard does not add the bank. These are working blockouts, not finished or competitively certified levels.
 
 Read the plans from the blue gate toward the orange gate. The gold diamond is the core; the pink crosses show example break points. Solid mint and dashed orange paths trace two skill lines, not exact collision or guaranteed grapple distances. Only Slipstream and Free Run allow slide-hop chains.
 
@@ -146,7 +146,7 @@ Residents hung signal boxes under the halted tram bridges to guide stranded comm
 
 ## 06 · Bell Throat
 
-**Design · 12v12 – 24v24 · Closed Circuit  /  Phase Relay**
+**Playable blockout · 12v12 – 24v24 · Closed Circuit / Phase Relay**
 
 Commit to a ring, then steal a spoke.
 
@@ -154,21 +154,21 @@ Water-cooled archives once ran under this bell-shaped roof. Blackened data fins 
 
 ![Bell Throat: original route diagram](maps/bell-throat.svg)
 
-**Shape of play.** A wide upper drum surrounds a lower ring. Three alternating ramps descend to a central core platform. Outer relays sit a quarter turn off the scoring axis; every rotation has a visible crossing.
+**Shape of play.** An upper track in four breakable quarters surrounds the open grate. Two lateral inclines rise toward the relays. A third incline, off the scoring axis, transfers a runner to the far side of the track. Four ramps return from the start galleries. The outer ring and the lower hall overlap, so occupying one need not deny the other.
 
-**A  /  Clock Hand.** Wall-run clockwise around the upper rim. Grapple the tall central fin, arc past the second spoke and drop behind the runner defending the far relay.
+**A / Clock Hand.** Carry speed along the high track, grapple the suspended resonator and cut over the exposed spoke. Release above a teammate's route under the opposite fin.
 
-**B  /  Undertone.** Enter the low ring against traffic. Jump from the submerged stair to a return ramp and dash across the exposed spoke. Send the core back across the drum before the choke.
+**B / Undertone.** Enter the low line against traffic. Take the short off-axis incline, dash to a corner of the drum and send the core across before the defense turns.
 
-**Defensive read.** Cutout windows expose anyone leaving the inner ring. A defense that holds the spokes concedes both outer charge pads; guards at the pads give away the central transfer.
+**Defensive read.** A player holding a charge point sees both the inner approach and an outer turn. The bridge itself hides the low rotation. Cut off the far exit rather than standing on the ring.
 
-**Break points.** Crack a radial bridge to force a longer rotation. Break a hanging fin to erase its grapple line and expose the ring behind it. The lower ring, stair pairs and ramps stay connected.
+**Break and reset.** Breaking a spoke changes the rotation but leaves two other grounded exits. A broken relay quarter drops its marker onto the lower surface. The resonator releases a tether when it breaks. Scoring clears charge, restores the drum, returns the core to the middle and resets teams behind offset screens.
 
-**Reset.** Offset team vestibules release runners in opposite tangential directions. After a goal, drain all charge, return the core to the central grate and reseal bridges before re-entry.
+**Route checks.** In the scripted check at 12, 16, 17 and 24 per side, each of the three inner inclines was removed in turn. Runners from both starts still reached the core and both remaining exits without jumping: 48 grounded exit checks. Both clients in a 24v24 bot-filled room saw the same missing spoke and resonator.
 
-**Playtest target.** Block each bridge individually. Both sides must retain a grounded path to the core and two exits from the lower ring. Log which spoke players actually choose for 20 possessions.
+**Bot checks.** In the first 13 seconds at 24v24 in each playlist, 48 of 48 got clear of the start galleries; 38 reached the raised rim on foot and 44 crossed the middle band. These categories overlap. A separate sweep ran each playlist at every supported size to five points or 36,000 ticks. All 26 fixtures scored. Fifteen reached five and two were tied at the time limit. The 82 Relay and 105 Circuit goals came from deterministic bot play, not human matches or a balance study.
 
-**Light and material.** Indigo water, copper-clad ribs, white inner-ring lamps and a narrow eclipse through a roof oculus.
+**Light and material.** An eclipse crosses the archive's oculus above copper ribs, black glass and white registration lamps. Painted circles remain attached to individual slabs, so a broken quadrant opens a real gap in the markings.
 
 ## 07 · Perihelion
 

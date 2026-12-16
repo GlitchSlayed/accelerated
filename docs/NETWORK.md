@@ -127,3 +127,29 @@ The paired loopback test removes a glass fin on the host. Both clients see the s
 The fourth protocol character now uses hexadecimal. All peers in a room must match. Course code 5 selects Lantern Cut on 6–12 per side in Phase Relay or Orbitbreak. There is no additional packet field: the same 136 break slots encode six ramps, two signals, both elevated relay platforms, the screened starts and the rest of the court. The renderer turns off a broken signal's point light locally.
 
 Run `cargo test --locked --no-default-features --test lantern` for the paired UDP join, charge-height, grapple, pass-window, spawn and recovery fixtures. The larger room uses two actual clients and bot fill, not 24 network peers.
+
+## ORBB: Bell Throat
+
+Course ID 6 is the archive at 12–24 per side in Phase Relay or Closed Circuit. Match the build on every peer. The server uses the same 136 fracture slots and course byte as before. Hanging resonators, upper quarters, relays and broken inclines all derive from that state; clients do not exchange geometry or lighting.
+
+The local loopback harness now checks peer masks, score, loaded court and fracture totals at each layout's actual limit rather than assuming 128 slots for every test. It binds an ephemeral loopback port. Run in series to avoid overlapping the sessions:
+
+```sh
+cargo test --locked --profile preview --no-default-features --test scale -- --ignored --nocapture --test-threads=1
+cargo test --locked --profile preview --no-default-features --test bell -- --include-ignored --nocapture
+```
+
+Sample of 720 server ticks per scenario on a shared Linux worker. The p95 column times **server steps**, not client latency. The datagram and bandwidth columns count game payloads, not link headers; rates use measured wall time. These are headless local clients, not human matches, WAN or video benchmarks.
+
+| Court / playlist | Local peers | Server p95 | Largest datagram | Mean send per peer |
+| --- | ---: | ---: | ---: | ---: |
+| Fusebox / Circuit | 4 | 0.032 ms | 560 B | 111.6 kbit/s |
+| Siltglass / Slipstream | 8 | 0.113 ms | 648 B | 145.8 kbit/s |
+| Ravel / Orbitbreak | 16 | 0.184 ms | 936 B | 215.1 kbit/s |
+| Lantern Cut / Relay | 24 | 0.245 ms | 936 B | 215.1 kbit/s |
+| Bell Throat / Circuit | 48 | 0.548 ms | 992 B | 215.9 kbit/s |
+| Perihelion / Freight | 128 | 1.379 ms | 1,024 B | 228.2 kbit/s |
+| Standard / Freight | 128 | 0.961 ms | 1,024 B | 230.0 kbit/s |
+| Standard / Slipstream | 128 | 1.595 ms | 936 B | 207.2 kbit/s |
+
+Every client received at least 180 snapshots with zero observed gaps. The highest measured Standard Slipstream step was 13.121 ms, one step above the 8.33 ms target; that run took 6.231 seconds. The others shown ran in 6.000 seconds. A second Perihelion run recorded a 1.340 ms p95. This does not establish that every machine can sustain 128 peers.

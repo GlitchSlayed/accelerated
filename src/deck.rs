@@ -55,6 +55,7 @@ pub struct Layout {
 impl Layout {
     pub fn new(course: Course, stands: bool) -> Self {
         let site = match course {
+            Course::BellThroat => Venue::Archive,
             Course::LanternCut => Venue::Station,
             Course::Perihelion => Venue::Perihelion,
             Course::Siltglass => Venue::Siltglass,
@@ -81,12 +82,14 @@ impl Layout {
             Course::Ravel => (Arena::ravel(), crate::stadium::ravel),
             Course::Fusebox => (Arena::fusebox(), crate::fusebox::tile),
             Course::Perihelion => (Arena::perihelion(), crate::port::tile),
+            Course::BellThroat => (Arena::bell(), crate::belfry::tile),
             Course::LanternCut => (Arena::lantern(), crate::station::tile),
             Course::Siltglass => (Arena::siltglass(), crate::silt::tile),
         }
     }
     fn horizon(self) -> (Model, Vec4) {
         match self.site {
+            Venue::Archive => (crate::belfry::vault(), Vec4::NEG_Y),
             Venue::Station => (crate::station::exchange(), Vec4::NEG_X),
             Venue::Floodwall => (art::sky(), Vec4::ZERO),
             Venue::Stadium => (crate::stadium::bowl(), Vec4::X),
@@ -410,6 +413,9 @@ mod tests {
         }
         let (slots, sky, _, _) = row(&mut app, Some(Layout::new(Course::LanternCut, false)));
         println!("COURT Lantern Cut: packed={}", slots + sky);
+        assert!(slots + sky < 55000000);
+        let (slots, sky, _, _) = row(&mut app, Some(Layout::new(Course::BellThroat, false)));
+        println!("COURT Bell Throat: packed={}", slots + sky);
         assert!(slots + sky < 55000000);
         // The previous desktop build created all five tile sets and all
         // four sky sets at start, including one shared Floodwall skyline.

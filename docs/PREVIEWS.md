@@ -59,4 +59,4 @@ cargo test --locked --bin accelerated client::deck -- --include-ignored --nocapt
 
 At the five-court baseline the old eager set used 195,995,384 packed vertex/index bytes (the first two courts share one skyline). The largest single course, Ravel, uses 43,616,664 bytes. Separately the two teams' 200 Freight meshes add 40,284,288 bytes only in Freight Relay. The survey checks that handles survive repeated frames, that unused mesh and sky assets retire after a switch, and that other modes release **all** Freight meshes. These counts exclude textures, avatars, staging, allocator overhead and GPU copies. They are not process memory, startup time or frame-rate measurements.
 
-The separate Lantern Cut survey measures 51,043,992 packed vertex/index bytes, still a single mounted court. The five-course baseline above stays fixed for comparison.
+The additional surveys measure 51,043,992 packed vertex/index bytes on Lantern Cut and 37,749,144 on Bell Throat. Only the selected course is mounted. The five-course baseline above stays fixed for comparison.
