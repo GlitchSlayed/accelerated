@@ -160,3 +160,98 @@ fn remote_cannot_pick_a_circuit_kit_in_standard_rooms() {
         assert_eq!(s.game.runners[0].rhythm.wind, y.runners[0].rhythm.wind);
     }
 }
+
+#[test]
+fn a_broken_shield_leaves_health_then_recharges_without_healing() {
+    let mut g = duel(Rig::Glint);
+    for _ in 0..72 {
+        tick(
+            &mut g,
+            Input {
+                trigger: true,
+                ..default()
+            },
+        );
+    }
+    let p = g.runners[1];
+    assert_eq!(p.shield, 0.);
+    assert!(
+        (p.health - 0.6).abs() < 0.002,
+        "eight hits leave 18 of 30 health: {p:?}"
+    );
+    assert_eq!(g.stats[0].tags, 0);
+    assert!(g.active(1));
+    for _ in 0..720 {
+        tick(&mut g, Input::default());
+    }
+    assert_eq!(g.runners[1].shield, 1.);
+    assert_eq!(g.runners[1].health, p.health);
+}
+#[test]
+fn shears_keep_the_two_contact_tag_and_reprinting_restores_both_layers() {
+    for mode in [Mode::Break, Mode::Relay, Mode::Slipstream, Mode::Circuit] {
+        let mut g = duel(Rig::Shear);
+        g.mode = mode;
+        for _ in 0..2 {
+            g.runners[0].p = Vec3::new(0., 0.02, 9.);
+            g.runners[1].p = Vec3::new(0., 0.02, 6.);
+            g.runners[0].strike_cd = 0.;
+            tick(&mut g, fire());
+        }
+        assert_eq!(g.stats[0].tags, 1, "{mode:?}");
+        assert_eq!(g.runners[1].health, 0.);
+        assert!(g.runners[1].down > 0.);
+        for _ in 0..290 {
+            tick(&mut g, Input::default());
+        }
+        assert!(g.active(1));
+        assert_eq!(g.runners[1].health, 1.);
+        assert_eq!(g.runners[1].shield, 1.);
+    }
+    let mut solo = Match::new(Mode::Practice);
+    solo.runners[0].p.y = -100.;
+    tick(&mut solo, Input::default());
+    assert_eq!(solo.runners[0].health, 0.);
+    for _ in 0..64 {
+        tick(&mut solo, Input::default());
+    }
+    assert_eq!(solo.runners[0].shield, 1.);
+    assert_eq!(solo.runners[0].health, 1.);
+}
+#[test]
+fn two_clients_reconcile_both_layers_from_the_host() {
+    let mut s = Server::with_teams(
+        "127.0.0.1:0".parse().unwrap(),
+        Mode::Circuit,
+        Teams::new(1).unwrap(),
+    )
+    .unwrap();
+    let mut a = Client::connect(&s.invite()).unwrap();
+    let mut b = Client::connect(&s.invite()).unwrap();
+    let mut x = Match::new(Mode::Break);
+    let mut y = Match::new(Mode::Break);
+    for t in 0..64 {
+        if t == 28 {
+            s.game.runners[0].shield = 0.;
+            s.game.runners[0].recover = 2.;
+            s.game.runners[0].health = 0.6;
+            s.game.runners[1].shield = 0.4;
+            s.game.runners[1].recover = 1.9;
+            s.game.runners[1].health = 0.2;
+        }
+        a.step(&mut x, Input::default()).unwrap();
+        b.step(&mut y, Input::default()).unwrap();
+        s.step().unwrap();
+        a.poll(&mut x).unwrap();
+        b.poll(&mut y).unwrap();
+    }
+    for g in [&x, &y] {
+        for i in 0..2 {
+            let host = s.game.runners[i];
+            let client = g.runners[i];
+            assert!((host.shield - client.shield).abs() < 0.003);
+            assert!((host.health - client.health).abs() < 0.003);
+            assert!(client.health < 0.65);
+        }
+    }
+}

@@ -194,7 +194,13 @@ impl Match {
                     && delta.normalize_or_zero().dot(player.aim) > 0.42
                     && self.arena.clear(player.mid(), p)
                 {
-                    self.contact(i, j, 1., player.aim * 4., true);
+                    self.contact(
+                        i,
+                        j,
+                        1. + crate::sim::HEALTH_CAPACITY,
+                        player.aim * 4.,
+                        true,
+                    );
                     tagged += 1;
                     if tagged == 2 {
                         break;
@@ -260,9 +266,17 @@ impl Match {
         });
     }
     pub(crate) fn contact(&mut self, i: usize, j: usize, drain: f32, kick: Vec3, strip: bool) {
-        self.runners[j].v += kick;
-        self.runners[j].shield = (self.runners[j].shield - drain).max(0.);
-        self.runners[j].recover = 2.4;
+        // The host consumes shield first and applies only overdraw to health.
+        // A fresh shield can protect low health, but never replaces lost health.
+        let target = &mut self.runners[j];
+        target.v += kick;
+        let spill = (drain - target.shield).max(0.);
+        let broke = target.shield > 0. && drain >= target.shield;
+        target.shield = (target.shield - drain).max(0.);
+        target.recover = 2.4;
+        let left = target.health - spill / crate::sim::HEALTH_CAPACITY;
+        target.health = if left < 0.00001 { 0. } else { left };
+        let tagged = target.health == 0.;
         self.runners[i].rhythm.confirm = self.runners[i].rhythm.confirm.wrapping_add(1);
         if i == 0 {
             self.hit_marker = 0.2;
@@ -271,20 +285,21 @@ impl Match {
             self.hurt_marker = 0.33;
             self.shake = 0.12;
         }
-        let broken = self.runners[j].shield <= 0.;
-        if self.ball.holder == Some(j) && (strip || broken) {
+        if self.ball.holder == Some(j) && (strip || broke || tagged) {
             self.eject(j, kick * 0.44 + Vec3::Y * 3.);
             self.stats[i].takeaways += 1;
             if i == 0 {
                 self.announce("STRIP  /  LOOSE CORE", 0.85);
             }
         }
-        if broken {
+        if tagged {
             self.stats[i].tags += 1;
             self.tag_out(j);
             if i == 0 {
-                self.announce("SHIELD BREAK   /   TAG", 0.6);
+                self.announce("TAG CONFIRMED", 0.6);
             }
+        } else if broke && i == 0 {
+            self.announce("SHIELD BREAK", 0.5);
         }
     }
 }

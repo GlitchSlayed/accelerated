@@ -244,7 +244,7 @@ impl Client {
         next.hit_marker = g.hit_marker;
         next.hurt_marker = g.hurt_marker;
         if !new {
-            if old.shield > p.shield + 0.09 {
+            if old.shield > p.shield + 0.09 || old.health > p.health + 0.001 {
                 next.hurt_marker = 0.32;
                 next.shake = 0.16;
             }

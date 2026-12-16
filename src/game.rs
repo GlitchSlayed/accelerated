@@ -31,6 +31,17 @@ pub enum View {
     Play,
     Arena,
     Kit,
+    Portrait,
+    Frame,
+    Lineup,
+}
+impl View {
+    pub fn studio(self) -> bool {
+        matches!(
+            self,
+            Self::Kit | Self::Frame | Self::Portrait | Self::Lineup
+        )
+    }
 }
 #[derive(Resource)]
 pub struct Session {
@@ -198,6 +209,35 @@ impl Session {
     }
 }
 
+/// Reproducible HUD capture, not a manually substituted gauge value. The
+/// second runner issues the same input edge and cadence as a normal duel.
+fn shield_study(view: &str) -> Match {
+    use accelerated::{
+        format::Teams,
+        sim::{ATHLETES, Rig},
+    };
+    let mut game = Match::with_teams(Mode::Circuit, Teams::new(1).unwrap());
+    for (i, runner) in game.runners.iter_mut().enumerate().take(2) {
+        runner.guard = 0.;
+        runner.p = Vec3::new(0., 0.02, 10. + 3. * i as f32);
+        runner.rig = Rig::Glint;
+    }
+    let mut inputs = [Some(Input {
+        aim: Vec3::NEG_Z,
+        ..default()
+    }); ATHLETES];
+    let contacts = if view == "critical" { 9 } else { 8 };
+    for _ in 0..=(contacts - 1) * 10 {
+        inputs[1].as_mut().unwrap().trigger = true;
+        game.tick_inputs(inputs);
+    }
+    inputs[1].as_mut().unwrap().trigger = false;
+    for _ in 0..if view == "recovery" { 428 } else { 18 } {
+        game.tick_inputs(inputs);
+    }
+    game
+}
+
 pub fn run(options: Options) -> io::Result<()> {
     let mut game = Match::with_teams(options.mode, options.teams);
     let mut s = Session::new(options.mode);
@@ -228,16 +268,26 @@ pub fn run(options: Options) -> io::Result<()> {
             s.demo = options.demo;
             s.view = match options.view.as_str() {
                 "kit" => View::Kit,
+                "frame" => View::Frame,
+                "portrait" => View::Portrait,
+                "lineup" => View::Lineup,
                 "arena" => View::Arena,
                 _ => View::Play,
             };
+            if s.view == View::Lineup {
+                game = Match::new(Mode::Break);
+            }
             if options.capture.is_some() {
                 let tick = options
                     .tick
                     .unwrap_or(if s.view == View::Play { 97 } else { 134 });
-                if s.view != View::Kit {
-                    for _ in 0..tick {
-                        game.tick_play(None);
+                if !s.view.studio() {
+                    if matches!(options.view.as_str(), "breach" | "critical" | "recovery") {
+                        game = shield_study(&options.view);
+                    } else {
+                        for _ in 0..tick {
+                            game.tick_play(None);
+                        }
                     }
                     let r = game.runners[0];
                     s.yaw = (-r.aim.x).atan2(-r.aim.z);
@@ -641,4 +691,22 @@ fn capture(
 
 fn interactive(session: Res<Session>) -> bool {
     session.capture.is_none()
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn capture_studies_exercise_real_contacts_and_recovery() {
+        let study = |view| super::shield_study(view).runners[0];
+        let partial = study("breach");
+        let critical = study("critical");
+        let returning = study("recovery");
+        assert_eq!(partial.shield, 0.);
+        assert_eq!(critical.shield, 0.);
+        assert!((partial.health - 0.60).abs() < 0.002);
+        assert!((critical.health - 0.13333).abs() < 0.002);
+        assert!(critical.down <= 0.);
+        assert!(returning.shield > 0. && returning.shield < 1.);
+        assert_eq!(partial.health, returning.health);
+    }
 }

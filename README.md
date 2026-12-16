@@ -50,11 +50,13 @@ The court scales from a short duel to a 115.2 × 192 metre crossing. The same 13
 
 ## Build your Accelerated
 
+![Latch, Kite and Wisp at the transit gantry, rendered in Bevy](docs/media/lineup.png)
+
 Open **Equipment**. Change the category and part with the left and right arrows, then rotate the preview with **A / D**. Start with Kite, Latch or Wisp, or combine any of the 36 pieces across 12 slots. Every entry has a maker and a story. A Quiet Hours courier can wear a Harbor Nine deckhand’s helmet, an East Loom pennant and the polished metal of Aster Works.
 
 **Save loadout** keeps your selection in `accelerated-loadout.txt` in the working directory. The appearance travels with you into a room. It does not change speed, reach, collision or any ability. The Inspect row cycles through all six rigs and their histories. Each playlist decides which ones you can use.
 
-![Wisp in the Equipment editor with its maker and rescue-service history](docs/media/wardrobe.png)
+![Wisp in the Equipment editor with its maker and night-courier history](docs/media/wardrobe.png)
 
 [Read the field guide](docs/FIELD_GUIDE.md) · [Browse the part catalog](src/equipment.rs)
 
@@ -95,7 +97,9 @@ The host owns movement, hits, scoring and the 136-panel arena. Local movement us
 | Shortcuts | 1–5 playlist, H host, J join, F1 help | North for menu help |
 | Adjust | [ and ] sensitivity, F2 sway, F3 HUD, F9 screenshot | Settings menu |
 
-Jump alongside a panel and steer along it to wall-run. Jump again to kick away. Pull toward a high anchor and release before reaching it to swing past. The **Pulse** rig drives a broad impulse; aim down to launch yourself. The **Shear** rig trades that radius for a quick forward cut. Hits dislodge the core. A depleted shield briefly sends a runner back to the printer.
+Jump alongside a panel and steer along it to wall-run. Jump again to kick away. Pull toward a high anchor and release before reaching it to swing past. The **Pulse** rig drives a broad impulse; aim down to launch yourself. The **Shear** rig trades that radius for a quick forward cut. Both melee rigs dislodge the core.
+
+**Read the visor.** In every playlist the cyan bar is a 100-point energy shield. The ten smaller cells below it represent 30 points of health. The shield takes the first contact and only excess damage reaches health. A shield break can strip a carrier but does not automatically tag them out. After 2.4 quiet seconds the shield recovers at 32 points per second. Health returns only on reprint or a fresh round. Zero health or leaving the arena sends you to the printer.
 
 Deck plates, walls, pillars, overhead spans and cover can all break. Missing tiles remove collision **and** tether anchors. Fragments bounce locally; the panel rebuilds after nine seconds, waiting longer if someone occupies the space. The skyline, holograms and orbital scenery are not damageable.
 
@@ -112,7 +116,7 @@ Run `cargo run --profile preview --locked -- --host --mode circuit` or pick **Cl
 | 5 | Aureole | A delayed, bright single tag that can strip the carrier. |
 | 6 | Nocturne | A rose-lit energy katana. The windup ring warns opponents before the arc. |
 
-**Q** or controller West cycles the available rigs. Blue-green and orange traces show the crossing lines. A low shield prompts a warning; the shield recharges after a quiet interval. Device heat vents automatically. The server owns shield contacts, tags, cover and possession.
+**Q** or controller West cycles the available rigs. Blue-green and orange traces show the crossing lines. A low shield prompts a warning; the shield recharges after a quiet interval. Device heat vents automatically. The server owns both vitality layers, tags, cover and possession. Use the same build on every peer: the new ORB5 room format does not accept ORB4 packets.
 
 ![Glint crossing light trails in first person in Closed Circuit](docs/media/circuit.png)
 
@@ -133,7 +137,12 @@ cargo test --locked
 cargo run --locked --no-default-features -- --simulate --mode break --seconds 80
 cargo run --locked -- --demo
 cargo run --locked -- --capture frame.png --view play --tick 97
+cargo run --locked -- --capture lineup.png --view lineup
+cargo run --locked -- --capture runner.png --view kit
+cargo run --locked -- --capture visor.png --view critical
 ```
+
+For close-ups, use `--view portrait` or `--view frame`. The `breach`, `critical` and `recovery` views stage short Closed Circuit duels with scripted inputs, not substituted HUD values.
 
 The desktop has been compiled and frames captured offscreen using software Vulkan. Automated tests exercise movement, destruction, scoring, room launch, bad invites, capacity and packet loss. A dedicated local server has been exercised with two separate bot processes and a [128-client loopback workload](docs/NETWORK.md#large-rooms). Wide-area latency, controller hardware and real sound output still need playtesting. The software renderer is not a frame-rate benchmark.
 

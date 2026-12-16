@@ -18,6 +18,8 @@ mod brand;
 #[cfg(feature = "desktop")]
 mod finish;
 #[cfg(feature = "desktop")]
+mod foundry;
+#[cfg(feature = "desktop")]
 mod front;
 #[cfg(feature = "desktop")]
 mod game;
@@ -29,6 +31,10 @@ mod hud;
 mod scene;
 #[cfg(feature = "desktop")]
 mod sound;
+#[cfg(feature = "desktop")]
+mod viaduct;
+#[cfg(feature = "desktop")]
+mod visor;
 
 const HELP: &str = "Accelerated // Orbitbreak
 
@@ -46,7 +52,7 @@ Options:
   --mode break|relay|slip|circuit|free          Free Run is solo only
   --bind IP:PORT                         Default 0.0.0.0:38130 for --host and --server
   --seconds N                            Limit --bot or --simulate duration
-  --view play|arena|kit|menu|wardrobe|nocturne             Set the capture view
+  --view play|breach|critical|recovery|arena|kit|frame|portrait|lineup|menu|wardrobe|nocturne             Set the capture view
   --tick N                               Advance a capture to simulation tick N";
 #[derive(Default)]
 struct Options {
@@ -135,7 +141,18 @@ impl Options {
                     opt.view = arg()?;
                     if !matches!(
                         opt.view.as_str(),
-                        "play" | "arena" | "kit" | "menu" | "wardrobe" | "nocturne"
+                        "play"
+                            | "breach"
+                            | "critical"
+                            | "recovery"
+                            | "arena"
+                            | "kit"
+                            | "frame"
+                            | "portrait"
+                            | "lineup"
+                            | "menu"
+                            | "wardrobe"
+                            | "nocturne"
                     ) {
                         return Err("Unknown capture view".into());
                     }

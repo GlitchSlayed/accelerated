@@ -276,14 +276,108 @@ impl Model {
             color,
         );
     }
-    /// Adjust cosmetic proportions without changing the shared gameplay capsule.
-    pub fn tailor(&mut self) {
+    pub fn warp_stride(&mut self, sign: f32) {
         for (p, n) in self.pos.iter_mut().zip(&mut self.nor) {
-            let neck = ((p[1] - 1.50) * 24.).clamp(0., 1.);
-            let scale = v(0.81 - 0.055 * neck, 1. - 0.18 * neck, 0.91 - 0.145 * neck);
-            let pivot = v(0., 1.50, -0.02);
-            *p = ((Vec3::from(*p) - pivot) * scale + pivot).to_array();
-            *n = (Vec3::from(*n) / scale).normalize_or_zero().to_array();
+            p[0] -= p[1] * sign * 0.072;
+            p[2] += p[1] * sign * 0.137;
+            n[1] += sign * (n[0] * 0.072 - n[2] * 0.137);
+            *n = Vec3::from(*n).normalize_or_zero().to_array();
+        }
+    }
+}
+
+impl Model {
+    /// A convex outline in world space, extruded toward its liner. A very
+    /// narrow bevel gives a light-catching perimeter rather than an ink edge.
+    pub fn plate(&mut self, points: &[Vec3], back: Vec3, col: u32) {
+        let n = points.len();
+        let center = points.iter().copied().sum::<Vec3>() / n as f32;
+        let inside = center + back * 0.55;
+        let outer = |i: usize| points[i] + back * 0.16;
+        let lower = |i: usize| points[i] + back;
+        let face: Vec<_> = points.iter().map(|p| p.lerp(center, 0.078)).collect();
+        for i in 0..n {
+            let j = (i + 1) % n;
+            self.face(&[center, face[i], face[j]], inside, col, 1.);
+            self.face(&[face[i], outer(i), outer(j), face[j]], inside, col, 1.62);
+            self.face(&[outer(i), lower(i), lower(j), outer(j)], inside, col, 0.57);
+        }
+        self.face(
+            &points.iter().map(|p| *p + back).collect::<Vec<_>>(),
+            inside,
+            col,
+            0.38,
+        );
+    }
+    pub fn skin(&mut self, points: &[Vec3], inside: Vec3, col: u32, gain: f32) {
+        self.face(points, inside, col, gain);
+    }
+    pub fn filament(&mut self, pts: &[Vec3], width: f32, col: u32, gain: f32) {
+        for pair in pts.windows(2) {
+            self.beam(pair[0], pair[1], width, width, col, gain);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use accelerated::equipment::Suit;
+
+    fn inspect(mesh: &Model) -> usize {
+        assert!(!mesh.pos.is_empty());
+        assert_eq!(mesh.pos.len() % 3, 0);
+        assert_eq!(mesh.pos.len(), mesh.col.len());
+        assert_eq!(mesh.pos.len(), mesh.nor.len());
+        for n in &mesh.nor {
+            let n = Vec3::from(*n);
+            assert!(n.is_finite() && (n.length() - 1.).abs() < 0.001);
+        }
+        for p in &mesh.pos {
+            assert!(Vec3::from(*p).is_finite());
+        }
+        for c in &mesh.col {
+            assert!(Vec4::from(*c).is_finite());
+        }
+        mesh.pos.len() / 3
+    }
+
+    #[test]
+    fn runner_profiles_keep_their_motion_pivots_and_have_a_lighter_lod() {
+        for preset in 0..3 {
+            let kit = Suit::preset(preset);
+            let upper = crate::foundry::runner(0, kit);
+            let mut high = inspect(&upper);
+            let mut low = inspect(&crate::finish::distant_body(0, kit));
+            let crown = upper.pos.iter().map(|p| p[1]).fold(0., f32::max);
+            assert!((1.94..2.03).contains(&crown));
+            // Sample the actual under-suit cross sections, not the silhouette
+            // of its outer gear. The chest must flare without padding the waist.
+            let span = |y: f32| {
+                upper
+                    .pos
+                    .iter()
+                    .filter(|[_, h, _]| (*h - y).abs() < 0.0001)
+                    .map(|p| p[0].abs() * 2.)
+                    .fold(0., f32::max)
+            };
+            let waist = span(1.217);
+            let chest = span(1.559);
+            assert!((0.238..0.26).contains(&waist), "waist: {waist}");
+            assert!((1.9..2.17).contains(&(chest / waist)), "chest: {chest}");
+
+            for f in [-1., 1.] {
+                let leg = crate::foundry::stride(0, f, kit);
+                let boot = leg.pos.iter().map(|p| p[1]).fold(0., f32::min);
+                assert!((boot + 1.064).abs() < 0.01, "foot left the deck");
+                high += inspect(&leg);
+                low += inspect(&crate::finish::distant_leg(0, f, kit));
+            }
+            assert!(low * 10 < high);
+            println!(
+                "{}: {high} near triangles, {low} far triangles; crown at {crown:.3} m",
+                kit.selected(0).name
+            );
         }
     }
 }

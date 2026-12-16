@@ -21,11 +21,15 @@ pub struct Still(pub Option<Handle<Image>>);
 #[derive(Resource)]
 pub struct SuitPatina(Handle<Image>);
 #[derive(Component)]
+pub struct Studio;
+#[derive(Component)]
 pub struct PilotCamera;
 #[derive(Component, Clone, Copy)]
 pub enum Part {
     Tile(usize),
     Sky,
+    Dome,
+    Bay,
     Goal(usize),
     Ribbon(usize, usize),
     Wind(usize),
@@ -69,14 +73,14 @@ pub fn setup(
     });
     commands.insert_resource(AmbientLight {
         color: rgb(0xbddcfa),
-        brightness: 340.,
+        brightness: 146.,
         ..default()
     });
     commands.insert_resource(DirectionalLightShadowMap { size: 2048 });
     commands.spawn((
         DirectionalLight {
-            color: rgb(0xffe6c6),
-            illuminance: 12400.,
+            color: rgb(0xffcf9d),
+            illuminance: 10500.,
             shadows_enabled: true,
             ..default()
         },
@@ -87,21 +91,43 @@ pub fn setup(
             ..default()
         }
         .build(),
-        Transform::from_xyz(-27., 43., 12.).looking_at(Vec3::ZERO, Vec3::Y),
+        Transform::from_xyz(-28., 28., -33.).looking_at(Vec3::ZERO, Vec3::Y),
     ));
     commands.spawn((
         DirectionalLight {
             color: rgb(0xb8eaff),
-            illuminance: 6650.,
+            illuminance: 2550.,
             shadows_enabled: false,
             ..default()
         },
-        Transform::from_xyz(21., 11., -24.).looking_at(Vec3::ZERO, Vec3::Y),
+        Transform::from_xyz(21., 37., 14.).looking_at(Vec3::ZERO, Vec3::Y),
     ));
+    for (xyz, color, brightness) in [
+        (v(-1.6, 2.09, -1.58), 0xffecd8, 23000.),
+        (v(1.31, 1.49, 0.86), 0x29d4ff, 49500.),
+        (v(-1., 1.69, 0.91), 0xff713a, 41000.),
+    ] {
+        commands.spawn((
+            Studio,
+            PointLight {
+                color: rgb(color),
+                intensity: brightness,
+                range: 4.1,
+                radius: 0.33,
+                ..default()
+            },
+            Transform::from_translation(xyz),
+        ));
+    }
     let mut camera = Camera::default();
     let mut still = Still::default();
     if s.capture.is_some() {
-        let image = Image::new_target_texture(1280, 720, TextureFormat::bevy_default());
+        let (w, h) = if s.view.studio() {
+            (1920, 1080)
+        } else {
+            (1280, 720)
+        };
+        let image = Image::new_target_texture(w, h, TextureFormat::bevy_default());
         let h = images.add(image);
         camera.target = RenderTarget::Image(h.clone().into());
         still.0 = Some(h);
@@ -112,13 +138,32 @@ pub fn setup(
         PilotCamera,
         IsDefaultUiCamera,
         camera,
-        Msaa::Off,
+        DistanceFog {
+            color: Color::srgba(0.36, 0.458, 0.536, 0.39),
+            falloff: FogFalloff::Linear {
+                start: 13.,
+                end: 83.,
+            },
+            ..default()
+        },
+        Msaa::Sample4,
         Tonemapping::TonyMcMapface,
         Bloom {
             intensity: 0.11,
             ..Bloom::NATURAL
         },
         Transform::default(),
+    ));
+    commands.spawn((
+        Part::Dome,
+        Mesh3d(meshes.add(crate::viaduct::atmosphere())),
+        MeshMaterial3d(materials.add(StandardMaterial {
+            cull_mode: None,
+            fog_enabled: false,
+            unlit: true,
+            ..default()
+        })),
+        NotShadowCaster,
     ));
     commands.spawn((
         Part::Sky,
@@ -153,6 +198,7 @@ pub fn setup(
             obj.insert(NotShadowCaster);
         }
     };
+    spawn(Part::Bay, meshes.add(crate::foundry::bay().finish()), true);
     for (i, tile) in accelerated::arena::Arena::new().tiles.iter().enumerate() {
         spawn(Part::Tile(i), meshes.add(art::tile(*tile).finish()), true);
     }
@@ -207,9 +253,23 @@ pub fn setup(
 
 fn pose(g: &Match, s: &Session, i: usize) -> Option<Transform> {
     let r = g.runners[i];
-    if s.lobby() || s.view == View::Kit {
+    if s.view == View::Lineup {
+        let (x, z, yaw) = match i {
+            0 => (0., -0.083, -0.41),
+            1 => (1.21, 0.126, -0.54),
+            2 => (-1.21, 0.126, 0.43),
+            _ => return None,
+        };
+        return Some(Transform::from_xyz(x, 0.019, z).with_rotation(Quat::from_rotation_y(yaw)));
+    }
+    if s.lobby() || s.view.studio() {
         if i != s.local {
             return None;
+        }
+        if s.view == View::Frame {
+            return Some(
+                Transform::from_xyz(0., 0.026, 0.).with_rotation(Quat::from_rotation_y(-0.087)),
+            );
         }
         let a = -0.56
             + 0.065 * s.elapsed.sin()
@@ -219,7 +279,7 @@ fn pose(g: &Match, s: &Session, i: usize) -> Option<Transform> {
                 0.
             };
         return Some(
-            Transform::from_xyz(if s.lobby() { -0.55 } else { 0. }, 0.026, 0.)
+            Transform::from_xyz(if s.lobby() { -0.598 } else { 0. }, 0.026, 0.)
                 .with_rotation(Quat::from_rotation_y(a)),
         );
     }
@@ -242,17 +302,30 @@ fn pose(g: &Match, s: &Session, i: usize) -> Option<Transform> {
 fn viewpoint(s: &mut Session, g: &Match, dt: f32) -> Transform {
     let r = g.runners[s.local];
     if s.lobby() {
-        s.fov = 0.887;
-        return Transform::from_xyz(0.15, 1.08, -3.17).looking_at(v(0.08, 0.99, 0.), Vec3::Y);
+        s.fov = 0.944;
+        return Transform::from_xyz(0.15, 1.08, -3.17).looking_at(v(0.08, 1.023, 0.), Vec3::Y);
+    }
+    if s.view == View::Frame {
+        s.fov = 0.493;
+        return Transform::from_xyz(-0.021, 1.463, -2.46).looking_at(v(0., 1.469, -0.042), Vec3::Y);
+    }
+    if s.view == View::Portrait {
+        s.fov = 0.488;
+        return Transform::from_xyz(-0.163, 1.698, -1.37)
+            .looking_at(v(0.014, 1.701, -0.051), Vec3::Y);
+    }
+    if s.view == View::Lineup {
+        s.fov = 0.617;
+        return Transform::from_xyz(0., 1.079, -3.69).looking_at(v(0., 1.013, 0.), Vec3::Y);
     }
     if s.view == View::Kit {
-        s.fov = 0.795;
-        return Transform::from_xyz(0.68, 1.108, -2.94).looking_at(v(0., 1.005, 0.), Vec3::Y);
+        s.fov = 0.695;
+        return Transform::from_xyz(-0.068, 0.853, -3.18).looking_at(v(0., 1.026, 0.), Vec3::Y);
     }
     if s.view == View::Arena {
-        s.fov = 1.13;
-        return Transform::from_translation(v(12., 22., 31.) * g.teams.scale())
-            .looking_at(v(-2., 1.4, 0.), Vec3::Y);
+        s.fov = 1.09;
+        return Transform::from_translation(v(15., 14., 24.) * g.teams.scale())
+            .looking_at(v(-2., 2.5, -4.), Vec3::Y);
     }
     let speed = flat(r.v).length();
     let wall_roll = if r.wall_running {
@@ -296,6 +369,7 @@ pub fn sync(
     mut s: ResMut<Session>,
     g: Res<Match>,
     time: Res<Time>,
+    mut lights: Query<&mut Visibility, (With<Studio>, Without<Part>)>,
     mut cameras: Query<OrbitCamera<'_>, (With<PilotCamera>, Without<Part>)>,
     mut pieces: Query<(&Part, &mut Transform, &mut Visibility), Without<PilotCamera>>,
 ) {
@@ -304,6 +378,17 @@ pub fn sync(
     } else {
         time.delta_secs().min(0.08)
     };
+    let studio = s.lobby() || s.view.studio();
+    for mut vis in &mut lights {
+        let next = if studio {
+            Visibility::Visible
+        } else {
+            Visibility::Hidden
+        };
+        if *vis != next {
+            *vis = next;
+        }
+    }
     s.camera = viewpoint(&mut s, &g, dt);
     for (mut tf, mut proj) in &mut cameras {
         *tf = s.camera;
@@ -344,13 +429,14 @@ pub fn sync(
         };
         let mut p = v(x + sway, y + sway * 0.7, -0.786 - reach - swing * 0.19);
         if sign < 0. && !carrying && me.hook.is_none() {
-            p.y -= 0.122;
+            p.y -= 0.028;
+            p.x += 0.029;
         }
         if me.rig.emitter() && !carrying && sign > 0. {
             let kick = me.rhythm.flash as f32 / 9.;
             let focus = if me.rhythm.focus { 1. } else { 0. };
             p.x = 0.365 - 0.34 * focus;
-            p.y = -0.422 + 0.102 * focus + 0.033 * kick;
+            p.y = -0.388 + 0.081 * focus + 0.033 * kick;
             p.z = -0.853 + 0.083 * kick;
             return s.camera
                 * Transform::from_translation(p * 0.33)
@@ -375,6 +461,13 @@ pub fn sync(
     };
     for (part, mut tf, mut vis) in &mut pieces {
         let next = match *part {
+            Part::Dome => (!studio).then(|| {
+                Transform::from_translation(s.camera.translation)
+                    .with_scale(Vec3::splat(g.teams.scale().max(1.)))
+            }),
+            Part::Bay => studio.then(Transform::default),
+            Part::Tile(_) | Part::Goal(_) | Part::Sky | Part::Relay(_) if studio => None,
+            Part::Rig(_, _) if s.view.studio() => None,
             Part::Goal(side) => Some(
                 Transform::from_translation(flat(g.gate(1 - side))).with_scale(g.teams.stretch()),
             ),
@@ -391,12 +484,14 @@ pub fn sync(
             Part::Body(i) => poses[i],
             Part::Leg(i, sign) => poses[i].map(|base| {
                 let r = g.runners[i];
-                let stride = if r.grounded {
+                let stride = if studio {
+                    0.
+                } else if r.grounded {
                     (t * 13. + i as f32).sin() * (flat(r.v).length() / 14.).min(1.) * 0.59
                 } else {
                     0.48
                 };
-                base * Transform::from_xyz(sign * 0.124, 0.92, 0.)
+                base * Transform::from_xyz(sign * 0.094, 1.064, 0.)
                     .with_rotation(Quat::from_rotation_x(stride * sign))
             }),
             Part::Rig(i, rig) => poses[i]
@@ -410,13 +505,13 @@ pub fn sync(
                 .map(|base| {
                     if rig == Rig::Nocturne && s.lobby() {
                         return base
-                            * Transform::from_xyz(0.269, 1.12, -0.383)
+                            * Transform::from_xyz(0.231, 1.103, -0.278)
                                 .with_rotation(Quat::from_euler(EulerRot::YXZ, 0.41, 0.51, -2.37))
                                 .with_scale(Vec3::splat(0.76));
                     }
                     if rig.emitter() {
                         return base
-                            * Transform::from_xyz(0.217, 1.107, -0.379)
+                            * Transform::from_xyz(0.231, 1.103, -0.278)
                                 .with_rotation(Quat::from_euler(
                                     EulerRot::YXZ,
                                     if s.lobby() { -1.09 } else { -0.115 },
@@ -425,14 +520,14 @@ pub fn sync(
                                 ))
                                 .with_scale(Vec3::splat(0.78));
                     }
-                    if s.lobby() || s.view == View::Kit {
+                    if s.lobby() || s.view.studio() {
                         return base
-                            * Transform::from_xyz(0.269, 1.12, -0.383)
+                            * Transform::from_xyz(0.231, 1.103, -0.278)
                                 .with_rotation(Quat::from_euler(EulerRot::YXZ, 0.16, -0.12, -2.41))
                                 .with_scale(Vec3::splat(0.83));
                     }
                     let a = g.runners[i].swing * 2.8;
-                    base * Transform::from_xyz(0.269, 1.141, -0.383)
+                    base * Transform::from_xyz(0.231, 1.103, -0.278)
                         .with_rotation(Quat::from_euler(EulerRot::YXZ, -0.21, -0.64 - a, -0.49))
                         .with_scale(Vec3::splat(0.825))
                 }),
@@ -484,7 +579,7 @@ pub fn sync(
                         .looking_at(hook.at, Vec3::Y)
                         .with_scale(v(1., 1., origin.distance(hook.at)))
                 }),
-            Part::Core => (!s.lobby() && s.view != View::Kit && !(carrying && hands)).then(|| {
+            Part::Core => (!s.lobby() && !s.view.studio() && !(carrying && hands)).then(|| {
                 let p = if let Some(i) = g.ball.holder {
                     g.runners[i].mid() + g.runners[i].aim * 0.47 + Vec3::Y * 0.21
                 } else {
@@ -502,10 +597,17 @@ pub fn sync(
                     .with_rotation(Quat::from_scaled_axis(shard.spin * shard.age))
                     .with_scale(Vec3::splat(shard.size * ((2.6 - shard.age) * 2.65).min(1.)))
             }),
-            Part::Shock(i, side) => g.impacts.get(i).filter(|b| side == b.side).map(|b| {
-                let r = b.radius * (b.t / 0.36).clamp(0.03, 1.).sqrt();
-                Transform::from_translation(b.p).with_scale(v(r, r * 0.55, r))
-            }),
+            Part::Shock(i, side) => g
+                .impacts
+                .get(i)
+                .filter(|b| {
+                    side == b.side
+                        && (!hands || s.camera.translation.distance(b.p) > b.radius * 1.02 + 0.15)
+                })
+                .map(|b| {
+                    let r = b.radius * (b.t / 0.36).clamp(0.03, 1.).sqrt();
+                    Transform::from_translation(b.p).with_scale(v(r, r * 0.55, r))
+                }),
             Part::Relay(sign) => (g.mode == Mode::Relay && !s.lobby()).then(|| {
                 Transform::from_translation(flat(g.relay(sign)) + Vec3::Y * 0.06)
                     .with_rotation(Quat::from_rotation_y(t * 0.71))
@@ -570,7 +672,7 @@ pub fn refresh_kit(
         if s.lobby() && i != s.local {
             continue;
         }
-        let high = close & (1u128 << i) != 0;
+        let high = close & (1u128 << i) != 0 || (s.view == View::Lineup && i < 3);
         let suit = if i == s.local && s.lobby() {
             s.front.suit
         } else {

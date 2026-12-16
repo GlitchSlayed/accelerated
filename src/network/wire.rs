@@ -258,6 +258,7 @@ fn write_runner(w: &mut W, r: &Runner) {
         r.coyote,
         r.strafe_lock,
         r.shield,
+        r.health,
         r.recover,
     ] {
         w.quant(f, SEC);
@@ -315,11 +316,12 @@ fn read_runner(rd: &mut R<'_>, r: &mut Runner, tile_count: usize) -> Option<()> 
         &mut r.coyote,
         &mut r.strafe_lock,
         &mut r.shield,
+        &mut r.health,
         &mut r.recover,
     ] {
         *x = rd.quant(SEC)?;
     }
-    Some(())
+    ((0.0..=1.).contains(&r.health) && (0.0..=1.).contains(&r.shield)).then_some(())
 }
 #[derive(Clone, Copy)]
 pub(super) struct Header {
@@ -413,6 +415,7 @@ fn write_remote(w: &mut W, g: &Match, j: usize) {
     w.u8(p.rhythm.wind);
     w.u8((p.down * 50.).ceil() as u8);
     w.u8((p.shield * 255.).round() as u8);
+    w.u8((p.health * 255.).round() as u8);
     w.u8((p.swing * 240.).round() as u8);
     if let Some(h) = p.hook {
         w.u8(h.tile as u8);
@@ -438,6 +441,7 @@ fn read_remote(r: &mut R<'_>, g: &mut Match, j: usize) -> Option<()> {
     p.duck = flags & 8 != 0;
     p.down = r.u8()? as f32 / 50.;
     p.shield = r.u8()? as f32 / 255.;
+    p.health = r.u8()? as f32 / 255.;
     p.swing = r.u8()? as f32 / 240.;
     if flags & 16 != 0 {
         let tile = r.index(g.arena.tiles.len())??;
@@ -656,6 +660,10 @@ mod tests {
             });
         }
         g.ball.holder = Some(127);
+        g.runners[127].shield = 0.;
+        g.runners[127].health = 0.67;
+        g.runners[0].shield = 0.8;
+        g.runners[0].health = 0.3;
         let key = [51u8; 32];
         let mut sampled = 0;
         let mut peak = 0;
@@ -678,6 +686,10 @@ mod tests {
             assert_eq!(s.updated.count_ones(), 16);
             assert!(s.game.runners[127].p.distance(g.runners[127].p) < 0.01);
             assert_eq!(s.game.runners[0].p, g.runners[0].p);
+            for i in [0, 127] {
+                assert!((s.game.runners[i].health - g.runners[i].health).abs() < 0.003);
+                assert!((s.game.runners[i].shield - g.runners[i].shield).abs() < 0.003);
+            }
         }
         println!("max sampled frame with tethers: {peak} bytes");
         assert!(peak <= MAX_DGRAM);

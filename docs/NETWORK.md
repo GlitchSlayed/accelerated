@@ -52,6 +52,8 @@ cargo test --locked --profile preview --no-default-features --test scale -- --in
 
 The local client advances trigger rhythm, heat, focus and windup immediately, then replays unacknowledged commands from the host’s device state. The host checks the playlist, possession, protection, timing, line of sight, team and distance; peers send neither a target nor a damage amount. A hit confirmation counter distinguishes an ordinary shield contact from a tag or strip. Remote windups and up to four transient light trails travel with the same packet. The ORB4 all-tether, full-trace fixture reached 1,089 bytes. The older ORB3 observations above are retained for comparison and do not describe this layout.
 
+**ORB5: two-layer vitality.** The host drains shield first, applies any remainder to health and owns reprints. Input replay may predict shield recovery but cannot grant health. Each snapshot adds one quantized 16-bit health value for the local player and one byte for each sampled remote. The all-tether, full-trace fixture now reaches 1,106 bytes under the 1,200-byte budget; this is a packet-size check, not a new latency benchmark. Mixed ORB4/ORB5 rooms are unsupported.
+
 ## Limits
 
 No matchmaking service, account system, public-server hardening, encryption, automatic NAT traversal, sophisticated congestion control or server rewind for high-latency strikes. A two-machine internet trial remains necessary before making wide-area latency claims. The protocol version in the header must change when a wire layout changes.

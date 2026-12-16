@@ -33,7 +33,16 @@ enum Item {
     Status,
     Clock,
     Score(usize),
+    Crown(bool),
     Shield,
+    ShieldReadout,
+    ShieldStatus,
+    Badge,
+    Distress,
+    ArcTick(u8),
+    Cell(u8),
+    Health,
+    ChargeGauge(bool),
     Speed,
     Gear,
     Charges,
@@ -43,7 +52,7 @@ enum Item {
     Banner,
     Heading,
     Table,
-    Reticle,
+    Reticle(bool),
     Pause,
     Room,
     Direction,
@@ -88,7 +97,10 @@ fn rect(c: &mut Commands, page: Page, item: Item, bounds: [f32; 4], col: u32, al
         },
         GlobalZIndex(
             layer(page)
-                + if matches!(item, Item::Selection | Item::Shield) {
+                + if matches!(
+                    item,
+                    Item::Selection | Item::Shield | Item::Cell(_) | Item::ChargeGauge(_)
+                ) {
                     2
                 } else {
                     0
@@ -143,6 +155,31 @@ fn label(
             width: if center { px(w) } else { Val::Auto },
             ..default()
         },
+    ));
+}
+
+fn glass(c: &mut Commands, images: &mut Assets<Image>, item: Item, [x, y]: [f32; 2], image: Image) {
+    let w = image.width() as f32 * 0.5;
+    let h = image.height() as f32 * 0.5;
+    c.spawn((
+        Hud {
+            page: Page::Play,
+            item,
+            x,
+            y,
+            w,
+            col: 0xffffff,
+        },
+        Node {
+            position_type: PositionType::Absolute,
+            left: px(x),
+            top: px(y),
+            width: px(w),
+            height: px(h),
+            ..default()
+        },
+        GlobalZIndex(layer(Page::Play)),
+        ImageNode::new(images.add(image)),
     ));
 }
 
@@ -290,44 +327,83 @@ pub fn setup(mut c: Commands, mut images: ResMut<Assets<Image>>) {
         "",
         false,
     );
-    rect(&mut c, Play, Static, [456., 23., 368., 56.], dark, 0.86);
-    for side in 0..2 {
-        rect(
+    use crate::visor;
+    glass(&mut c, &mut images, Distress, [0., 0.], visor::distress());
+    glass(&mut c, &mut images, Badge, [539., 68.], visor::badge());
+    for damaged in [false, true] {
+        glass(
             &mut c,
-            Play,
-            Static,
-            [456. + side as f32 * 254., 23., 114., 4.],
-            accent(side),
-            1.,
+            &mut images,
+            Crown(damaged),
+            [423., 15.],
+            visor::crown(true, damaged),
         );
+        glass(
+            &mut c,
+            &mut images,
+            Reticle(damaged),
+            [608., 328.],
+            visor::aim(damaged),
+        );
+    }
+    let ice = 0xbfefff;
+    let cyan = 0x6fdcff;
+    rect(&mut c, Play, Static, [483., 26., 314., 13.], 0x102b48, 0.95);
+    rect(&mut c, Play, Shield, [483., 26., 314., 13.], cyan, 1.);
+    label(&mut c, Play, ShieldReadout, [813., 23.], 14., ice, "", true);
+    for i in 0..10 {
+        let bounds = [531. + i as f32 * 22., 51., 20., 6.];
+        rect(&mut c, Play, Static, bounds, 0x203d55, 0.94);
+        rect(&mut c, Play, Cell(i), bounds, white, 1.);
+    }
+    label(&mut c, Play, Health, [761., 46.], 12., white, "", true);
+    label(&mut c, Play, ShieldStatus, [640., 72.], 14., ice, "", true);
+    glass(
+        &mut c,
+        &mut images,
+        Static,
+        [500., 631.],
+        visor::standings(),
+    );
+    for side in 0..2 {
         label(
             &mut c,
             Play,
             Score(side),
-            [515. + side as f32 * 250., 35.],
-            21.,
-            accent(side),
+            [566. + side as f32 * 148., 638.],
+            24.,
+            white,
             "",
             true,
         );
     }
-    label(&mut c, Play, Clock, [640., 35.], 22., white, "", true);
-    rect(&mut c, Play, Static, [512., 87., 256., 5.], INK, 0.92);
-    rect(&mut c, Play, Shield, [512., 87., 256., 5.], TIDE, 1.);
-    label(&mut c, Play, Objective, [640., 106.], 15., GOLD, "", true);
+    label(&mut c, Play, Clock, [640., 643.], 18., white, "", true);
+    label(&mut c, Play, Objective, [640., 605.], 15., white, "", true);
     label(&mut c, Play, Direction, [640., 129.], 14., white, "", true);
-    label(&mut c, Play, Reticle, [640., 341.], 30., white, "+", true);
-    label(&mut c, Play, Banner, [640., 439.], 19., GOLD, "", true);
-    rect(&mut c, Play, Static, [37., 597., 267., 86.], dark, 0.77);
-    rect(&mut c, Play, Static, [37., 597., 4., 86.], TIDE, 1.);
-    label(&mut c, Play, Speed, [58., 604.], 28., white, "", false);
-    label(&mut c, Play, State, [58., 647.], 15., TIDE, "", false);
-    rect(&mut c, Play, Static, [939., 597., 304., 86.], dark, 0.77);
-    rect(&mut c, Play, Static, [1239., 597., 4., 86.], GOLD, 1.);
-    label(&mut c, Play, Gear, [960., 612.], 20., white, "", false);
-    label(&mut c, Play, Charges, [960., 649.], 14., GOLD, "", false);
-    label(&mut c, Play, Mode, [36., 29.], 15., white, "", false);
-    label(&mut c, Play, Network, [36., 54.], 13., grey, "", false);
+    label(&mut c, Play, Banner, [640., 434.], 17., ice, "", true);
+    glass(&mut c, &mut images, Static, [35., 592.], visor::kinetic());
+    for i in 0..24 {
+        glass(
+            &mut c,
+            &mut images,
+            ArcTick(i),
+            [35., 592.],
+            visor::arc_tick(i),
+        );
+    }
+    label(&mut c, Play, Speed, [80., 618.], 24., white, "", true);
+    label(&mut c, Play, Static, [80., 644.], 11., ice, "m/s", true);
+    label(&mut c, Play, State, [143., 615.], 14., white, "", false);
+    glass(&mut c, &mut images, Static, [985., 592.], visor::kit());
+    label(&mut c, Play, Gear, [1037., 611.], 17., white, "", false);
+    label(&mut c, Play, Charges, [1040., 646.], 12., ice, "", false);
+    for dash in [true, false] {
+        let bounds = [1041. + f32::from(dash as u8) * 94., 664., 83., 3.];
+        rect(&mut c, Play, Static, bounds, 0x253b54, 1.);
+        rect(&mut c, Play, ChargeGauge(dash), bounds, cyan, 1.);
+    }
+    label(&mut c, Play, Mode, [41., 36.], 13., white, "", false);
+    label(&mut c, Play, Network, [41., 55.], 12., ice, "", false);
     rect(
         &mut c,
         Page::Pause,
@@ -443,7 +519,7 @@ pub fn sync(
     let page = s.front.page % pages;
     let page_start = page * 6;
     let board = playing && (s.scores || g.winner.is_some());
-    let active = s.hud && s.view != View::Kit && !s.connecting();
+    let active = s.hud && !s.view.studio() && !s.connecting();
     for (h, mut node, text, color, bg) in &mut widgets {
         let visible = match h.page {
             Page::Lobby => s.lobby(),
@@ -635,66 +711,149 @@ Settings apply for this session."
                 let left = g.clock.ceil() as u32;
                 format!("{:02}:{:02}", left / 60, left % 60)
             }),
-            Score(i) => Some(if i == 0 {
-                format!("TIDE {}", g.score[i])
-            } else {
-                format!("{} EMBER", g.score[i])
-            }),
-            Shield => {
-                let w = px(h.w * me.shield.clamp(0., 1.));
-                if node.width != w {
-                    node.width = w;
-                }
-                if let Some(mut b) = bg {
-                    let c = rgb(if me.shield < 0.42 { GOLD } else { accent(side) });
-                    if b.0 != c {
-                        b.0 = c;
-                    }
+            Score(i) => Some(g.score[i].to_string()),
+            Distress => {
+                if me.shield > 0. || me.down > 0. || s.view != View::Play {
+                    node.display = Display::None;
+                } else {
+                    x = 0.;
+                    y = 0.;
+                    node.width = px(1280. + pad.x * 2.);
+                    node.height = px(720. + pad.y * 2.);
                 }
                 None
             }
-            Speed => Some(format!("{:04.1} m/s", flat(me.v).length())),
-            State => {
-                col = accent(side);
-                Some(if me.down > 0. {
-                    format!("REPRINT   {:.1}", me.down)
-                } else if me.wall_running {
-                    "WALL RUN".into()
-                } else if me.hook.is_some() {
-                    "TETHERED".into()
-                } else if me.chain > 0 {
-                    format!("SLIP CHAIN   x{}", me.chain)
-                } else if me.duck {
-                    "SLIDING".into()
-                } else if me.grounded {
-                    "GROUND".into()
-                } else {
-                    "AIRBORNE".into()
-                })
+            ArcTick(i) => {
+                if flat(me.v).length() <= i as f32 {
+                    node.display = Display::None;
+                }
+                None
             }
+            Badge => {
+                if me.down > 0.
+                    || (me.shield >= 0.25
+                        && (me.shield >= 1. || me.recover > 0.)
+                        && me.health > 0.3)
+                {
+                    node.display = Display::None;
+                }
+                None
+            }
+            Crown(broken) => {
+                if broken != (me.shield <= 0.) {
+                    node.display = Display::None;
+                }
+                None
+            }
+            ShieldReadout => {
+                if me.shield <= 0. {
+                    col = 0xff8160;
+                }
+                Some(format!("{:.0}", (me.shield * 100.).ceil()))
+            }
+            Health => {
+                if me.health <= 0.3 {
+                    col = 0xff765d;
+                }
+                Some(format!(
+                    "{:.0}",
+                    (me.health * accelerated::sim::HEALTH_CAPACITY * 100.).round()
+                ))
+            }
+            ShieldStatus => {
+                let text = if me.down > 0. {
+                    ""
+                } else if me.shield <= 0. && me.health <= 0.3 {
+                    col = 0xff8664;
+                    "!  CRITICAL HEALTH"
+                } else if me.shield <= 0. {
+                    col = 0xff8664;
+                    "!  SHIELD BROKEN"
+                } else if me.shield < 1. && me.recover == 0. {
+                    "RECHARGING"
+                } else if me.shield < 0.25 {
+                    col = GOLD;
+                    "LOW SHIELD"
+                } else if me.health <= 0.3 {
+                    col = 0xff8664;
+                    "!  LOW HEALTH"
+                } else {
+                    ""
+                };
+                Some(text.into())
+            }
+            Shield | Cell(_) | ChargeGauge(_) => {
+                let (fraction, tint) = match h.item {
+                    Cell(i) => (
+                        (me.health * 10. - i as f32).clamp(0., 1.),
+                        if me.health <= 0.3 {
+                            0xff6949
+                        } else if me.health < 1. {
+                            0xffc66b
+                        } else {
+                            h.col
+                        },
+                    ),
+                    ChargeGauge(dash) => {
+                        let value = if dash {
+                            me.dash_cd / 2.1
+                        } else {
+                            me.hook_cd / 1.35
+                        };
+                        (1. - value, if value > 0. { 0xffca6e } else { h.col })
+                    }
+                    _ => (me.shield, if me.shield < 0.25 { GOLD } else { h.col }),
+                };
+                let width = px(h.w * fraction.clamp(0., 1.));
+                if node.width != width {
+                    node.width = width;
+                }
+                if let Some(mut bg) = bg
+                    && bg.0 != rgb(tint)
+                {
+                    bg.0 = rgb(tint);
+                }
+                None
+            }
+            Speed => Some(format!("{:.0}", flat(me.v).length())),
+            State => Some(if me.down > 0. {
+                format!("OUT  {:.1}", me.down)
+            } else if me.wall_running {
+                "WALL RUN".into()
+            } else if me.hook.is_some() {
+                "TETHERED".into()
+            } else if me.chain > 0 {
+                format!("CHAIN x{}", me.chain)
+            } else if me.duck {
+                "SLIDING".into()
+            } else if me.grounded {
+                "ON DECK".into()
+            } else {
+                "AIRBORNE".into()
+            }),
             Gear => Some(if carrying {
                 "CORE   /   LMB PASS".into()
             } else if me.rhythm.wind > 0 {
-                format!("{} / WINDUP", me.rig.title())
+                format!("{}  WIND", me.rig.title())
             } else if me.rig.emitter() {
                 format!(
-                    "{} / {}% HEAT",
+                    "{}  {}% HEAT",
                     me.rig.title(),
                     me.rhythm.heat as u16 * 100 / 255
                 )
             } else {
-                format!("{}  /  Q SWAP", me.rig.title())
+                format!("{}   [Q]", me.rig.title())
             }),
             Charges => {
                 let state = |t: f32| {
                     if t > 0. {
                         format!("{t:.1}s")
                     } else {
-                        "READY".to_owned()
+                        "RDY".to_owned()
                     }
                 };
                 Some(format!(
-                    "HOOK {}    BURST {}",
+                    "HOOK {:<5}   BURST {}",
                     state(me.hook_cd),
                     state(me.dash_cd)
                 ))
@@ -728,28 +887,13 @@ Settings apply for this session."
             } else if s.demo {
                 "SPECTATING    V  VIEW".into()
             } else {
-                "F1  CONTROLS    TAB  STATS".into()
+                String::new()
             }),
-            Reticle => {
-                col = if g.hurt_marker > 0. {
-                    EMBER
-                } else if g.hit_marker > 0. {
-                    GOLD
-                } else if g.arena.ray(me.eye(), s.aim(), 32.).is_some() && me.hook_cd <= 0. {
-                    TIDE
-                } else {
-                    BONE
-                };
-                Some(
-                    if s.view == View::Arena {
-                        ""
-                    } else if g.hit_marker > 0. {
-                        "x"
-                    } else {
-                        "+"
-                    }
-                    .into(),
-                )
+            Reticle(hit) => {
+                if s.view != View::Play || me.down > 0. || hit != (g.hit_marker > 0.) {
+                    node.display = Display::None;
+                }
+                None
             }
             Direction => {
                 let target = g.marker(s.local);
@@ -760,21 +904,18 @@ Settings apply for this session."
                 } else if d.x.abs() > -d.z * 0.1 {
                     if d.x < 0. { "<" } else { ">" }
                 } else {
-                    "."
+                    ""
                 };
                 if s.view == View::Play && !behind {
                     let focal = 360. / (s.fov * 0.5).tan();
                     x += (focal * d.x / (-d.z).max(0.3)).clamp(-527., 527.);
-                    y = (pad.y + 312. - focal * d.y / (-d.z).max(0.3))
+                    y = (pad.y + 288. - focal * d.y / (-d.z).max(0.3))
                         .clamp(pad.y + 149., pad.y + 537.);
                 }
                 col = if attacking { accent(side) } else { GOLD };
                 Some(format!("{}  {:.0}m", bearing, d.length()))
             }
             Banner if me.down <= 0. && me.rhythm.heat >= 215 => Some("VENTING".into()),
-            Banner if me.down <= 0. && me.shield < 0.21 && me.recover > 0. => {
-                Some("LOW SHIELD".into())
-            }
             Banner => Some(if me.down > 0. {
                 format!("REPRINT IN  {:.1}", me.down)
             } else if g.announcement_left > 0. {

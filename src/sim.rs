@@ -10,6 +10,8 @@ pub const ATHLETES: usize = 2 * MAX_TEAM;
 pub const GOAL_Z: f32 = 26.5;
 pub const CORE: Vec3 = Vec3::new(0., 1., 0.);
 pub const WIN: u8 = 5;
+/// Both reservoirs are normalized independently. Contacts use shield units.
+pub const HEALTH_CAPACITY: f32 = 0.30;
 
 #[derive(Default, Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mode {
@@ -129,6 +131,7 @@ pub struct Runner {
     pub strafe_lock: f32,
     pub duck: bool,
     pub shield: f32,
+    pub health: f32,
     pub recover: f32,
 }
 
@@ -173,6 +176,7 @@ impl Runner {
             strafe_lock: 0.,
             duck: false,
             shield: 1.,
+            health: 1.,
             recover: 0.,
         }
     }
@@ -514,6 +518,8 @@ impl Match {
         if self.ball.holder == Some(victim) {
             self.eject(victim, self.runners[victim].v * 0.5 + Vec3::Y * 4.);
         }
+        self.runners[victim].shield = 0.;
+        self.runners[victim].health = 0.;
         self.runners[victim].down = if self.mode == Mode::Practice {
             0.48
         } else {
@@ -842,7 +848,7 @@ impl Match {
             let kick = horizontal(d) * if pulse { 17. } else { 7. }
                 + Vec3::Y * if pulse { 8. } else { 4.8 };
             self.runners[j].strafe_lock = 0.19;
-            self.contact(i, j, if pulse { 0.75 } else { 0.55 }, kick, true);
+            self.contact(i, j, if pulse { 0.75 } else { 0.65 }, kick, true);
         }
         if self.ball.holder.is_none()
             && self.ball.pos.distance(at) < radius
