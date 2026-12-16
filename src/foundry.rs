@@ -803,7 +803,7 @@ fn chest(m: &mut Model, side: usize, kit: Suit) {
 
 /// Ribbed, ceramic housing for the fictional display rigs. These are only
 /// external render meshes. The sport simulation never reads the decoration.
-pub fn instrumentation(m: &mut Model, side: usize, spark: u32) {
+pub fn instrumentation(m: &mut Model, side: usize) {
     let paint = pigment(side);
     m.hull(
         v(0., 0.233, 0.037),
@@ -897,8 +897,8 @@ pub fn instrumentation(m: &mut Model, side: usize, spark: u32) {
             v(x, 0.268, 0.146),
             0.0064,
             0.0035,
-            if k < 5 { spark } else { OXIDE },
-            2.,
+            if k == 3 { WARN } else { GRAPHITE },
+            1.,
         );
     }
     m.beam(

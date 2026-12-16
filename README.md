@@ -155,9 +155,11 @@ Run `cargo run --profile preview --locked -- --host --mode circuit` or pick **Cl
 | 5 | Aureole | A delayed, bright single tag that can strip the carrier. |
 | 6 | Nocturne | A rose-lit energy katana. The windup ring warns opponents before the arc. |
 
-**Q** or controller West cycles the available rigs. Blue-green and orange traces show the crossing lines. A low shield prompts a warning; the shield recharges after a quiet interval. Device heat vents automatically. The server owns both vitality layers, tags, cover and possession. Use the same build on every peer: a client built before Ravel cannot load the banked layout, even if it understands ORB7.
+**Q** or controller West cycles the available rigs. Blue-green and orange traces show the crossing lines. A low shield prompts a warning; the shield recharges after a quiet interval. Device heat vents automatically. The server owns both vitality layers, tags, cover and possession. Use the same build on every peer. The current ORB8 protocol includes Perihelion; ORB7 clients cannot join it.
 
-![Glint crossing light trails in first person in Closed Circuit](docs/media/circuit.png)
+Each light rig carries a working heat dial. Look for Glint’s ticket comb, the three raised fins on Chorus, or Aureole’s furnace arch. The small face next to your glove fills with the same heat shown in the HUD. Both warning segments turn red together.
+
+![Glint and its working dial in first person in Closed Circuit](docs/media/circuit.png)
 
 [P-07 Bellweather, the Floodwall Pulse rig](docs/media/pulse.png) · [Inspect Nocturne and its fabrication history](docs/media/nocturne.png)
 
@@ -181,6 +183,8 @@ cargo run --locked -- --capture runner.png --view kit
 cargo run --locked -- --capture visor.png --view critical
 cargo run --locked -- --capture bellweather.png --view pulse
 cargo run --locked -- --capture swing.png --view swing
+cargo run --locked -- --mode circuit --view field-nocturne --capture night.png --tick 78
+cargo run --locked -- --mode circuit --view field-glint --capture counter.png --tick 172
 cargo run --locked -- --capture slam-frames --view cadence
 cargo run --locked -- --court ravel --team-size 8 --capture ravel.png --view arena --tick 158
 cargo run --locked -- --court perihelion --team-size 32 --capture perihelion.png --view arena --tick 190

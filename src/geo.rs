@@ -429,6 +429,26 @@ mod tests {
         }
     }
     #[test]
+    fn all_light_rigs_are_finite_and_have_a_readable_distance_budget() {
+        let open = inspect(&crate::art::free_hand());
+        assert_eq!(open, inspect(&crate::art::fist(-1.)));
+        for i in 0..crate::dial::PIXELS {
+            assert!(inspect(&crate::dial::segment(i)) < 60);
+        }
+        for side in 0..2 {
+            for (index, rig) in accelerated::circuit::RIGS.into_iter().enumerate() {
+                assert_eq!(
+                    index, rig as usize,
+                    "profile table and kit order must match"
+                );
+                let near = inspect(&crate::art::gear(rig, side));
+                let far = inspect(&crate::prism::distant(side, rig));
+                println!("Side {side} {rig:?}: near={near}, far={far}");
+                assert!(far * 9 < near && far <= 440 && near < 42000);
+            }
+        }
+    }
+    #[test]
     fn both_teams_have_well_formed_pulse_and_first_person_meshes() {
         for side in 0..2 {
             let head = inspect(&crate::art::gear(accelerated::sim::Rig::Pulse, side));

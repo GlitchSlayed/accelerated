@@ -332,18 +332,25 @@ impl ViewHands {
         if rig.emitter() {
             return (
                 v(
-                    0.38 - focus * 0.358,
-                    -0.357 + focus * 0.051 + kick * 0.027,
-                    -0.842 + kick * 0.065,
+                    0.395 - focus * 0.373,
+                    -0.274 - focus * 0.032 + kick * 0.017,
+                    -0.934 + focus * 0.092 + kick * 0.048,
                 ) + drift,
                 Quat::from_euler(
                     EulerRot::YXZ,
                     0.19 * (1. - focus),
-                    0.11 + kick * 0.069,
+                    0.053 + focus * 0.057 + kick * 0.069,
                     -0.061 * (1. - focus),
                 ),
             );
         }
+        // Let each profile read against the sky in the ready pose, without
+        // moving the camera, the match direction or either contact clock.
+        let (dip, bank, roll) = if rig == Rig::Nocturne {
+            (-0.418, -0.47, 1.54)
+        } else {
+            (-0.545, -0.49, 1.19)
+        };
         (
             v(
                 0.343 - swing * 0.32,
@@ -353,19 +360,34 @@ impl ViewHands {
             Quat::from_euler(
                 EulerRot::YXZ,
                 0.13,
-                -0.31 - swing * 0.88,
-                -0.36 + swing * 1.04,
-            ),
+                dip - swing * 0.72,
+                bank + swing * 1.125,
+            ) * Quat::from_rotation_y(roll - swing * 0.77),
         )
     }
     pub fn palm(self, sign: f32) -> Transform {
         let mut wrist = self.pose(sign, false);
-        if self.rig == Rig::Pulse && !self.carrying && !(self.reaching && sign < 0.) {
+        let held = if sign > 0. {
+            !self.rig.emitter()
+        } else {
+            self.rig == Rig::Pulse && !self.reaching
+        };
+        if held && !self.carrying {
             let axis = self.root().1 * Vec3::Y;
             let back = (wrist.rotation * Vec3::Z * 0.43 + Vec3::Z * 0.57)
                 .reject_from_normalized(axis)
                 .normalize();
-            wrist.rotation = Quat::from_mat3(&Mat3::from_cols(axis.cross(back), axis, back));
+            let held_axis = Quat::from_mat3(&Mat3::from_cols(axis.cross(back), axis, back));
+            // A single hand can relax against the glove cuff at rest. Blend
+            // into alignment on the crossing pose while the palm stays fixed
+            // at the pivot. The Bell's two closed grips stay aligned always.
+            wrist.rotation = if self.rig == Rig::Pulse {
+                held_axis
+            } else {
+                wrist
+                    .rotation
+                    .slerp(held_axis, ease(self.swing, 0.02, 0.86))
+            };
         }
         wrist
     }
@@ -405,7 +427,14 @@ impl ViewHands {
                 if left { -0.64 } else { -0.13 },
             )
         } else if left {
-            (v(-0.365, -0.33, -0.789), 0.41)
+            (
+                v(
+                    -0.405 - self.swing * 0.045,
+                    -0.389 + self.swing * 0.056,
+                    -0.853,
+                ) + self.settle,
+                0.32 - self.swing * 0.16,
+            )
         } else {
             (root, -0.28)
         };
@@ -545,6 +574,27 @@ mod view_tests {
                         }
                     }
                 }
+            }
+        }
+    }
+    #[test]
+    fn light_gear_stays_gripped_and_far_from_the_free_hand() {
+        for rig in [Rig::Nocturne, Rig::Shear] {
+            let mut last = sample(rig, 0.).palm(1.).rotation;
+            for step in 0..=160 {
+                let hands = sample(rig, step as f32 / 160.);
+                let palm = hands.palm(1.);
+                let grip = hands.pose(1., true);
+                assert!(palm.translation.distance(grip.translation) < 1e-6);
+                if hands.swing >= 0.86 {
+                    assert!((palm.rotation * Vec3::Y).dot(grip.rotation * Vec3::Y) > 0.999);
+                }
+                if step == 0 {
+                    assert!(palm.rotation.dot(hands.pose(1., false).rotation).abs() > 0.999);
+                }
+                assert!(palm.rotation.dot(last).abs() > 0.996);
+                assert!(hands.palm(-1.).translation.distance(grip.translation) > 0.093);
+                last = palm.rotation;
             }
         }
     }

@@ -44,6 +44,18 @@ Closed Circuit began as a night exhibition. The league shut the shutters and let
 | Aureole | Kiln Four | A luminous ring in the shape of the heat district’s first furnace. When a runner calls it up, a little dawn rises over the deck. |
 | Nocturne | Quiet Hours | The final night train vanished where a rose line crossed a service map. Couriers trace that curve in light. The league insisted the warning ring remain visible long enough for a rival to step away. |
 
+### Reading a rig in motion
+
+The league kept the clocks when the stations closed. Each one used to mark departures. The sports versions show heat instead, so even a courier who learned the old timetable can read them. The last two marks turn red together when the visor warns of heat. The small symbol in the middle names the shop. It never represents a second resource.
+
+- **Sign Office:** a single notched mark under Glint’s worn brass ticket comb.
+- **Dawn Union:** three vertical strokes matching the three raised ceramic fins on Chorus.
+- **Kiln Four:** a gold circle beneath the furnace arch on Aureole.
+- **Quiet Hours:** three sections of the concourse clock wrap around Nocturne’s grip. Minute marks follow the rose line up the dark glass.
+- **Aster Works:** nine mismatched ceramic plates surround Shear’s inner lane. The ochre plate marks the service door.
+
+Close models and distant silhouettes are separate meshes. Up to ten nearby runners use the more detailed versions, in addition to your own. The first-person dials read the current player’s match state; decorative parts have no collision bounds, and swapping the art never changes reach.
+
 ## Freight Relay
 
 The league kept ten dispatch numbers from the evacuation. The frame you choose determines how you move. All four outer sections can be lost separately from the central carriage. In a crew frame, the second player gets a Chorus link until they disembark.

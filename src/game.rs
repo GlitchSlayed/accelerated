@@ -374,6 +374,23 @@ pub fn run(options: Options) -> io::Result<()> {
                             std::fs::create_dir(dir)?;
                         }
                         game = pulse_study(75);
+                    } else if let Some(name) = options.view.strip_prefix("field-") {
+                        let rig = accelerated::circuit::RIGS
+                            .into_iter()
+                            .find(|r| r.title().eq_ignore_ascii_case(name))
+                            .expect("validated capture variant");
+                        // Hold a light stream, or send regular input edges to
+                        // the phrase/charge rigs. Heat, trace and vent indicators
+                        // come from the match, not a substituted display value.
+                        for step in 0..tick.max(1) {
+                            game.tick_play(Some(Input {
+                                slot: rig as u8 + 1,
+                                trigger: rig.emitter() && step > 40,
+                                strike: rig.emitter() && step > 40 && (step - 41) % 66 == 0,
+                                aim: game.runners[0].aim,
+                                ..default()
+                            }));
+                        }
                     } else if s.view == View::Crossing {
                         game = crossing_study(options.tick.unwrap_or(12));
                     } else if options.view == "swing" {

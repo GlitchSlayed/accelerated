@@ -3,6 +3,8 @@
 pub(crate) mod art;
 #[path = "brand.rs"]
 pub(crate) mod brand;
+#[path = "dial.rs"]
+pub(crate) mod dial;
 #[path = "finish.rs"]
 pub(crate) mod finish;
 #[path = "fleet.rs"]
@@ -25,6 +27,8 @@ pub(crate) mod hud;
 pub(crate) mod kinetics;
 #[path = "port.rs"]
 pub(crate) mod port;
+#[path = "prism.rs"]
+pub(crate) mod prism;
 #[path = "pulse.rs"]
 pub(crate) mod pulse;
 #[path = "scene.rs"]

@@ -1100,7 +1100,9 @@ Settings apply for this session."
                 col = if attacking { accent(side) } else { GOLD };
                 Some(format!("{}  {:.0}m", bearing, d.length()))
             }
-            Banner if me.down <= 0. && me.rhythm.heat >= 215 => Some("VENTING".into()),
+            Banner if me.down <= 0. && me.rhythm.heat >= crate::dial::WARNING => {
+                Some("VENTING".into())
+            }
             Banner => Some(if me.down > 0. {
                 format!("REPRINT IN  {:.1}", me.down)
             } else if g.announcement_left > 0. {

@@ -161,12 +161,24 @@ impl Options {
                             | "menu"
                             | "wardrobe"
                             | "nocturne"
+                            | "field-nocturne"
+                            | "field-shear"
+                            | "field-chorus"
+                            | "field-glint"
+                            | "field-aureole"
                     ) {
                         return Err("Unknown capture view".into());
                     }
                 }
                 _ => return Err(format!("Unknown option {a}; see --help.")),
             }
+        }
+        if opt.view.starts_with("field-")
+            && (opt.capture.is_none() || !matches!(opt.mode, Mode::Circuit | Mode::Practice))
+        {
+            return Err(
+                "Field previews require --capture and --mode circuit or --mode free.".into(),
+            );
         }
         if [
             opt.host,

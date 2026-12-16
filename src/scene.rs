@@ -22,9 +22,9 @@ pub struct Still(pub Option<Handle<Image>>);
 #[derive(Resource)]
 pub struct SuitPatina(Handle<Image>);
 #[derive(Resource)]
-pub struct PulseProfiles {
-    near: [Handle<Mesh>; 2],
-    far: [Handle<Mesh>; 2],
+pub struct RigProfiles {
+    near: [[Handle<Mesh>; accelerated::circuit::RIGS.len()]; 2],
+    far: [[Handle<Mesh>; accelerated::circuit::RIGS.len()]; 2],
 }
 #[derive(Component)]
 pub struct Studio;
@@ -60,6 +60,8 @@ pub enum Part {
     Relay(f32),
     Hand(f32),
     Palm(f32),
+    FreePalm,
+    Counter(u8),
     Equipped(Rig, usize),
     Carried,
 }
@@ -216,9 +218,14 @@ pub fn setup(
             NotShadowCaster,
         ));
     }
-    let pulse = PulseProfiles {
-        near: std::array::from_fn(|side| meshes.add(art::gear(Rig::Pulse, side).finish())),
-        far: std::array::from_fn(|side| meshes.add(crate::pulse::distant(side).finish())),
+    let rigs = RigProfiles {
+        near: std::array::from_fn(|side| {
+            accelerated::circuit::RIGS.map(|rig| meshes.add(art::gear(rig, side).finish()))
+        }),
+        far: std::array::from_fn(|side| {
+            accelerated::circuit::RIGS
+                .map(|rig| meshes.add(crate::prism::distant(side, rig).finish()))
+        }),
     };
     let mut spawn = |kind: Part, h: Handle<Mesh>, lit: bool| {
         let mut obj = commands.spawn((
@@ -237,7 +244,11 @@ pub fn setup(
         if !lit
             || matches!(
                 kind,
-                Part::Hand(_) | Part::Palm(_) | Part::Equipped(_, _) | Part::Carried
+                Part::Hand(_)
+                    | Part::Palm(_)
+                    | Part::FreePalm
+                    | Part::Equipped(_, _)
+                    | Part::Carried
             )
         {
             obj.insert(NotShadowCaster);
@@ -317,11 +328,19 @@ pub fn setup(
         spawn(Part::Relay(sign), meshes.add(art::relay().finish()), false);
     }
     let fleet = crate::fleet::Library::bake(&mut meshes);
+    spawn(Part::FreePalm, meshes.add(art::free_hand().finish()), true);
+    for i in 0..crate::dial::PIXELS {
+        spawn(
+            Part::Counter(i),
+            meshes.add(crate::dial::segment(i).finish()),
+            false,
+        );
+    }
     let scrape = meshes.add(crate::fleet::scrape().finish());
     for i in 0..10 {
         spawn(Part::Scrape(i), scrape.clone(), false);
     }
-    for (side, near) in pulse.near.iter().enumerate() {
+    for (side, near) in rigs.near.iter().enumerate() {
         let echo = meshes.add(crate::pulse::echo(side).finish());
         let shock = meshes.add(art::shock(side).finish());
         let shard = meshes.add(art::shard(side).finish());
@@ -332,14 +351,7 @@ pub fn setup(
         for i in (side..SHARD_LIMIT).step_by(2) {
             spawn(Part::Fragment(i), shard.clone(), true);
         }
-        let kits = accelerated::circuit::RIGS.map(|rig| {
-            let h = if rig == Rig::Pulse {
-                near.clone()
-            } else {
-                meshes.add(art::gear(rig, side).finish())
-            };
-            (rig, h)
-        });
+        let kits = accelerated::circuit::RIGS.map(|rig| (rig, near[rig as usize].clone()));
         for (rig, h) in &kits {
             spawn(Part::Equipped(*rig, side), h.clone(), true);
         }
@@ -372,7 +384,7 @@ pub fn setup(
         }
     }
     commands.insert_resource(fleet);
-    commands.insert_resource(pulse);
+    commands.insert_resource(rigs);
 }
 
 fn pose(g: &Match, s: &Session, i: usize) -> Option<Transform> {
@@ -634,6 +646,8 @@ pub fn sync(
     let t = s.elapsed;
     let poses: [Option<Transform>; ATHLETES] = std::array::from_fn(|i| pose(&g, &s, i));
     let motion = animation.sample(&s, me, carrying, hands, dt);
+    let open_left =
+        !carrying && (matches!(me.rig, Rig::Nocturne | Rig::Shear) || me.hook.is_some());
     let tilts = springs.sample(&g, dt, s.smoothing && !studio);
     let grip = |sign: f32, attachment: bool| s.camera * motion.pose(sign, attachment);
     for (part, mut tf, mut vis, mut mesh) in &mut pieces {
@@ -753,6 +767,15 @@ pub fn sync(
                                     -0.03,
                                 ))
                                 .with_scale(Vec3::splat(0.78));
+                    }
+                    if s.lobby() && rig == Rig::Shear {
+                        return base
+                            * Transform::from_xyz(0.231, 1.103, -0.278)
+                                .with_rotation(
+                                    Quat::from_euler(EulerRot::YXZ, 0.16, -0.12, -2.41)
+                                        * Quat::from_rotation_y(1.26),
+                                )
+                                .with_scale(Vec3::splat(0.83));
                     }
                     if s.lobby() || s.view.studio() {
                         return base
@@ -881,7 +904,10 @@ pub fn sync(
                 Transform::from_translation(g.relay(sign) - Vec3::Y * 1.34)
                     .with_rotation(Quat::from_rotation_y(t * 0.71))
             }),
-            Part::Palm(sign) => hands.then(|| s.camera * motion.palm(sign)),
+            Part::FreePalm => (hands && open_left).then(|| s.camera * motion.palm(-1.)),
+            Part::Palm(sign) => {
+                (hands && (sign > 0. || !open_left)).then(|| s.camera * motion.palm(sign))
+            }
             Part::Hand(sign) => hands.then(|| grip(sign, false)),
             Part::Equipped(Rig::Pulse, 0) if s.view == View::Pulse => {
                 let rot = Quat::from_rotation_z(-0.921)
@@ -894,6 +920,10 @@ pub fn sync(
                     .with_rotation(rot)
                     .with_scale(crate::pulse::FORM),
                 )
+            }
+            Part::Counter(i) => {
+                (hands && !carrying && me.rig.emitter() && crate::dial::lit(me.rhythm, i))
+                    .then(|| grip(1., true))
             }
             Part::Equipped(rig, side) => {
                 (hands && me.rig == rig && !carrying && side == team(local)).then(|| grip(1., true))
@@ -929,7 +959,7 @@ pub fn refresh_kit(
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut parts: Query<(&Part, &mut Mesh3d, &mut MeshMaterial3d<StandardMaterial>)>,
     patina: Res<SuitPatina>,
-    pulse: Res<PulseProfiles>,
+    rigs: Res<RigProfiles>,
     mut known: Local<Vec<Option<(accelerated::equipment::Suit, bool)>>>,
     mut last_local: Local<Option<usize>>,
 ) {
@@ -984,8 +1014,9 @@ pub fn refresh_kit(
         });
         for (part, mut mesh, mut mat) in &mut parts {
             let model = match *part {
-                Part::Rig(j, Rig::Pulse) if i == j => {
-                    mesh.0 = if high { &pulse.near } else { &pulse.far }[team(i)].clone();
+                Part::Rig(j, rig) if i == j => {
+                    mesh.0 =
+                        if high { &rigs.near } else { &rigs.far }[team(i)][rig as usize].clone();
                     continue;
                 }
                 Part::Body(j) if i == j => {
@@ -1002,7 +1033,7 @@ pub fn refresh_kit(
                         crate::finish::distant_leg(team(i), sign, suit)
                     }
                 }
-                Part::Palm(_) if i == s.local => {
+                Part::Palm(_) | Part::FreePalm if i == s.local => {
                     mat.0 = cuff.clone().expect("local glove liner");
                     continue;
                 }

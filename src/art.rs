@@ -56,70 +56,12 @@ pub fn core() -> Model {
 
 // Render assets are independent of the sport simulation.
 pub fn gear(rig: Rig, side: usize) -> Model {
-    if rig == Rig::Pulse {
-        return crate::pulse::bell(side);
-    }
-    if rig.emitter() || rig == Rig::Nocturne {
-        return crate::finish::instrument(side, rig);
-    }
-    let mut m = Model::default();
-    let c = accent(side);
-    m.beam(v(0., -0.27, 0.), v(0., 0.45, 0.), 0.074, 0.07, BLACK, 1.);
-    for i in -3..=4 {
-        let p = i as f32 * 0.059;
-        m.panel(
-            v(0., p, 0.),
-            v(0.086, 0.045, 0.086),
-            if i == 4 { shell(side) } else { SLATE },
-        );
-    }
-    m.panel(v(0., -0.269, 0.), v(0.137, 0.08, 0.14), STEEL);
     match rig {
-        Rig::Shear => {
-            // One offset segmented crescent and its moving inner track.
-            let p = v(0., 0.731, 0.128);
-            m.hull(
-                v(0., 0.3, -0.04),
-                v(0.125, 0.19, 0.242),
-                0.5,
-                1.17,
-                v(0., 0., -0.086),
-                shell(side),
-            );
-            m.arc(
-                p,
-                Vec3::X,
-                0.439,
-                0.076,
-                0.062,
-                [-1.43, 1.238],
-                18,
-                SLATE,
-                1.,
-            );
-            m.arc(p, Vec3::X, 0.398, 0.024, 0.046, [-1.14, 1.172], 18, c, 4.);
-            for k in 0..7 {
-                let a = k as f32 * 0.345 - 1.2;
-                m.arc(
-                    p,
-                    Vec3::X,
-                    0.514,
-                    0.112,
-                    0.076,
-                    [a, a + 0.315],
-                    3,
-                    if k % 2 == 0 { STEEL } else { BONE },
-                    1.,
-                );
-            }
-            m.arc(p, Vec3::X, 0.579, 0.036, 0.035, [-1.22, 1.34], 26, c, 7.);
-            m.beam(v(0., 0.31, 0.), v(0., 0.5, 0.114), 0.098, 0.1, BLACK, 1.);
-            m.ring(v(0., 0.353, -0.081), Vec3::X, 0.094, 0.04, GOLD, 3.);
-        }
-        _ => unreachable!(),
+        Rig::Pulse => crate::pulse::bell(side),
+        Rig::Shear => crate::prism::shear(side),
+        Rig::Nocturne => crate::prism::nocturne(side),
+        _ => crate::finish::instrument(side, rig),
     }
-    crate::finish::shear_detail(&mut m);
-    m
 }
 
 // Extra sleeve past the crook of the elbow covers the widest sprint view.
@@ -127,6 +69,12 @@ pub const SLEEVE_END: [f32; 4] = [1.82, 0.114, 0.121, 0.64];
 pub const SLEEVE_ROT: f32 = FRAC_PI_2 + 0.193;
 
 pub fn fist(s: f32) -> Model {
+    palm(s, false)
+}
+pub fn free_hand() -> Model {
+    palm(-1., true)
+}
+fn palm(s: f32, open: bool) -> Model {
     let mut m = Model::default();
     let p = |x: f32, y, z| v(x * s, y, z);
     m.contour(v(0., 0., 0.009), v(0.121, 0.14, 0.134), 0x1a2227);
@@ -177,6 +125,18 @@ pub fn fist(s: f32) -> Model {
         let mid = p(0.011, y + 0.002, -0.075 + t * 0.004);
         let tip = p(-0.047, y - 0.002, -0.06 + t * 0.004);
         let end = p(-0.056, y - 0.003, -0.017 + t * 0.002);
+        // Curl the unsupported fingers individually: the outside pair hang
+        // loose, while the leading pair reach in the direction of the tether.
+        let (mid, tip, end) = if open {
+            let fan = 0.012 - t * 0.009;
+            (
+                p(0.046, y + fan * 0.55, -0.079 + t * 0.006),
+                p(0.016 - t * 0.008, y + fan, -0.113 + t * 0.016),
+                p(-0.021 - t * 0.011, y + fan * 1.24, -0.126 + t * 0.024),
+            )
+        } else {
+            (mid, tip, end)
+        };
         digit(&mut m, base, knuckle, r, 0x313a38);
         digit(&mut m, knuckle, mid, r, 0x253034);
         digit(&mut m, mid, tip, r, 0x262d2e);
@@ -221,6 +181,11 @@ pub fn fist(s: f32) -> Model {
     let joint = p(-0.067, 0.038, 0.002);
     let bend = p(-0.067, 0.058, -0.041);
     let end = p(-0.035, 0.058, -0.066);
+    let (bend, end) = if open {
+        (p(-0.087, 0.072, -0.017), p(-0.078, 0.095, -0.041))
+    } else {
+        (bend, end)
+    };
     digit(&mut m, pad, joint, 0.035, 0x222c2e);
     digit(&mut m, joint, bend, 0.024, 0x293331);
     digit(&mut m, bend, end, 0.021, 0x48524d);
