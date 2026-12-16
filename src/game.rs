@@ -30,6 +30,7 @@ pub enum View {
     #[default]
     Play,
     Arena,
+    Crossing,
     Sky,
     Kit,
     Portrait,
@@ -260,6 +261,30 @@ fn shield_study(view: &str) -> Match {
     game
 }
 
+// A short two-skate approach. Only initial conditions are scripted; the
+// simulation resolves contacts and generates any collision cues.
+fn crossing_study(ticks: u32) -> Match {
+    use accelerated::{format::Teams, sim::ATHLETES};
+    let mut game = Match::with_teams(Mode::Convoy, Teams::new(1).unwrap());
+    let mut inputs = [Some(Input::default()); ATHLETES];
+    for (i, x, frame) in [(0, -1., 3), (1, 1., 9)] {
+        let r = &mut game.runners[i];
+        r.p = Vec3::new(x * 0.97, 0.02, -5.);
+        r.aim = Vec3::new(x * 0.238, 0., 1.).normalize();
+        r.v = Vec3::new(-x * 17.8, 0., 6.);
+        r.ride.frame = frame;
+        r.rig = r.ride.spec().rig;
+        inputs[i] = Some(Input {
+            aim: r.aim,
+            wish: Vec3::Z,
+            ..default()
+        });
+    }
+    for _ in 0..ticks {
+        game.tick_inputs(inputs);
+    }
+    game
+}
 fn pulse_study(ticks: u32) -> Match {
     let mut game = Match::new(Mode::Break);
     for t in 0..ticks {
@@ -315,6 +340,10 @@ pub fn run(options: Options) -> io::Result<()> {
                     }
                     View::Arena
                 }
+                "crossing" => {
+                    s.hud = false;
+                    View::Crossing
+                }
                 "sky" => {
                     s.hud = false;
                     View::Sky
@@ -343,6 +372,8 @@ pub fn run(options: Options) -> io::Result<()> {
                             std::fs::create_dir(dir)?;
                         }
                         game = pulse_study(75);
+                    } else if s.view == View::Crossing {
+                        game = crossing_study(options.tick.unwrap_or(12));
                     } else if options.view == "swing" {
                         game =
                             pulse_study(options.tick.unwrap_or(
@@ -813,6 +844,21 @@ fn interactive(session: Res<Session>) -> bool {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn crossing_capture_uses_an_actual_side_contact() {
+        use super::{Mode, crossing_study};
+        assert!(crossing_study(0).impacts.is_empty());
+        let take = crossing_study(12);
+        assert_eq!(take.mode, Mode::Convoy);
+        assert_eq!(
+            take.impacts
+                .iter()
+                .filter(|b| b.radius == accelerated::convoy::SCRAPE_RADIUS)
+                .count(),
+            1
+        );
+        assert!(take.runners[0].p.x < -0.88 && take.runners[1].p.x > 0.88);
+    }
     #[test]
     fn swing_capture_uses_a_live_pulse_animation() {
         let game = super::pulse_study(102 + u32::from(accelerated::circuit::PULSE_CONTACT_TICKS));

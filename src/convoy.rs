@@ -7,6 +7,13 @@ use crate::sim::{
 };
 use bevy::prelude::*;
 
+// The hull against the arena and the round footprint for driver contacts
+// are deliberately independent of the number of visible modules.
+const HULL: Vec3 = Vec3::new(0.88, 0.60, 0.97);
+const DIAMETER: f32 = 2. * HULL.x;
+/// The radius also distinguishes this cosmetic cue in ORB7 snapshots.
+pub const SCRAPE_RADIUS: f32 = 0.79;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Drive {
     Track,
@@ -290,7 +297,7 @@ impl Runner {
             }
         }
         self.v = self.v.clamp_length_max(43.);
-        let half = Vec3::new(0.88, 0.60, 0.97);
+        let half = HULL;
         let mut center = self.p + Vec3::Y * half.y;
         let c = arena.motion(&mut center, &mut self.v, half, 0.03);
         self.p = center - Vec3::Y * half.y;
@@ -341,6 +348,36 @@ impl Match {
         rider.rig = Rig::Chorus;
         rider.ride.driver = Some(driver);
     }
+    /// Try both verges, then the fore and aft clearances. If a bay is
+    /// completely boxed in, keep the seat until a valid exit opens.
+    fn unboard(&self, driver: usize) -> Option<Vec3> {
+        let d = self.runners[driver];
+        let forward = horizontal(d.aim).try_normalize().unwrap_or(Vec3::Z);
+        let across = forward.cross(Vec3::Y);
+        let eye = Vec3::Y * HULL.y;
+        for direction in [across, -across, -forward, forward] {
+            let p = d.p + direction * 2.19;
+            if !self.field().outside(p)
+                && self.arena.clear(d.p + eye, p + eye)
+                && !self
+                    .arena
+                    .tiles
+                    .iter()
+                    .any(|t| t.active() && t.overlaps(p + eye, HULL))
+                && (d.p.y > 1.4 || self.arena.ray(p + eye, -Vec3::Y, 1.9).is_some())
+                && !(0..self.count()).any(|j| {
+                    let r = &self.runners[j];
+                    self.active(j)
+                        && r.ride.driver.is_none()
+                        && (p.y - r.p.y).abs() < 2. * HULL.y
+                        && flat(p - r.p).length_squared() < DIAMETER * DIAMETER
+                })
+            {
+                return Some(p);
+            }
+        }
+        None
+    }
     pub(crate) fn crew(&mut self, inputs: &[Input; ATHLETES]) {
         let mut full = 0u128;
         for (i, u) in inputs.iter().enumerate().take(self.count()) {
@@ -355,6 +392,15 @@ impl Match {
                     self.seat_pose(i, j);
                     full |= 1u128 << j;
                 } else {
+                    if self.active(i) && self.active(j) {
+                        if let Some(p) = self.unboard(j) {
+                            self.runners[i].p = p;
+                        } else {
+                            self.seat_pose(i, j);
+                            full |= 1u128 << j;
+                            continue;
+                        }
+                    }
                     let rider = &mut self.runners[i];
                     rider.ride.driver = None;
                     rider.swing = 0.;
@@ -459,5 +505,99 @@ impl Match {
             radius: 1.22,
             side: team(i),
         });
+    }
+}
+
+impl Match {
+    /// Deterministic sweep, then a simultaneous pair solve. Passengers have
+    /// no second collider. Only the server or an offline match runs this:
+    /// interpolated remote poses must never create a local penalty.
+    pub(crate) fn vehicle_contacts(&mut self) {
+        let mut order = [0usize; ATHLETES];
+        let mut count = 0;
+        for i in 0..self.count() {
+            if self.active(i) && self.runners[i].ride.driver.is_none() {
+                order[count] = i;
+                count += 1;
+            }
+        }
+        let drivers = &mut order[..count];
+        for pass in 0..2 {
+            drivers.sort_unstable_by(|&a, &b| {
+                self.runners[a]
+                    .p
+                    .x
+                    .total_cmp(&self.runners[b].p.x)
+                    .then(a.cmp(&b))
+            });
+            let mut delta = [Vec3::ZERO; ATHLETES];
+            let mut impulse = [Vec3::ZERO; ATHLETES];
+            let mut touches = [0_u8; ATHLETES];
+            let mut contact = false;
+            for (n, &i) in drivers.iter().enumerate() {
+                let a = &self.runners[i];
+                for &j in &drivers[n + 1..] {
+                    let b = &self.runners[j];
+                    let dx = b.p.x - a.p.x;
+                    if dx >= DIAMETER {
+                        break;
+                    }
+                    if (a.p.y - b.p.y).abs() >= 2. * HULL.y {
+                        continue;
+                    }
+                    let sep = flat(b.p - a.p);
+                    let d2 = sep.length_squared();
+                    if d2 >= DIAMETER * DIAMETER {
+                        continue;
+                    }
+                    let dist = d2.sqrt();
+                    let dir = if dist > 0.0001 {
+                        sep / dist
+                    } else {
+                        flat(a.v - b.v).try_normalize().unwrap_or(Vec3::X)
+                    };
+                    let closing = (a.v - b.v).dot(dir).max(0.);
+                    let ma = a.ride.spec().capacity;
+                    let mb = b.ride.spec().capacity;
+                    let wa = mb / (ma + mb);
+                    let wb = 1. - wa;
+                    let gap = dir * (DIAMETER - dist + 0.001);
+                    let change = dir * closing * 1.19;
+                    delta[i] -= gap * wa;
+                    delta[j] += gap * wb;
+                    impulse[i] -= change * wa;
+                    impulse[j] += change * wb;
+                    touches[i] += 1;
+                    touches[j] += 1;
+                    contact = true;
+                    if pass == 0 && closing > 13. && self.impacts.len() < 12 {
+                        self.impacts.push(Burst {
+                            p: (a.p + b.p) * 0.5 + Vec3::Y * HULL.y,
+                            t: 0.,
+                            radius: SCRAPE_RADIUS,
+                            side: team(i),
+                        });
+                    }
+                }
+            }
+            if !contact {
+                break;
+            }
+            for &i in drivers.iter() {
+                if touches[i] == 0 {
+                    continue;
+                }
+                let d = f32::from(touches[i]);
+                let r = &mut self.runners[i];
+                r.v = (r.v + impulse[i] / d).clamp_length_max(43.);
+                let mut center = r.p + Vec3::Y * HULL.y;
+                let mut step = (delta[i] / d).clamp_length_max(0.50) / DT;
+                let contact = self.arena.motion(&mut center, &mut step, HULL, 0.);
+                r.p = center - Vec3::Y * HULL.y;
+                if contact.wall != Vec3::ZERO {
+                    r.v -= contact.wall * r.v.dot(contact.wall).min(0.);
+                }
+            }
+        }
     }
 }

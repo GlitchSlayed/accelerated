@@ -280,3 +280,159 @@ fn carrier_routes_do_not_require_a_missing_piece_of_floor() {
     let next = g.autopilot(0).wish;
     assert!(next.is_finite() && next.x.abs() > 0.1, "{next}");
 }
+
+fn crossing(g: &mut Match, height: f32) {
+    for (i, x) in [(0, -1.), (1, 1.)] {
+        let r = &mut g.runners[i];
+        r.p = Vec3::new(x * 0.97, 0.02 + if i == 1 { height } else { 0. }, -5.);
+        r.v = -Vec3::X * x * 18.;
+        r.aim = -Vec3::X * x;
+    }
+}
+
+#[test]
+fn freight_contacts_separate_without_taking_health_or_detaching_modules() {
+    let mut g = yard(1);
+    crossing(&mut g, 0.);
+    tick(&mut g, Input::default());
+    let a = g.runners[0];
+    let b = g.runners[1];
+    assert!(b.p.x - a.p.x >= 1.759, "{} vs {}", a.p, b.p);
+    assert!(a.v.x < 0. && b.v.x > 0.);
+    assert!((a.v.x + b.v.x).abs() < 0.001);
+    for r in [a, b] {
+        assert_eq!(r.ride.lost, 0);
+        assert_eq!(r.health, 1.);
+        assert_eq!(r.shield, 1.);
+    }
+    assert!(
+        g.impacts
+            .iter()
+            .any(|b| b.radius == accelerated::convoy::SCRAPE_RADIUS)
+    );
+}
+
+#[test]
+fn a_heavier_frame_gives_less_ground_and_an_overflight_stays_free() {
+    let mut g = yard(1);
+    crossing(&mut g, 0.);
+    g.runners[0].ride.frame = 4;
+    tick(&mut g, Input::default());
+    assert!(g.runners[0].v.x > 0. && g.runners[1].v.x > g.runners[0].v.x);
+    let mut g = yard(1);
+    crossing(&mut g, 3.);
+    g.runners[1].ride.frame = 6;
+    for _ in 0..10 {
+        tick(&mut g, Input::default());
+    }
+    assert!(g.runners[1].p.x < 0. && g.runners[0].p.x > 0.);
+    assert!(g.runners[1].p.y > 2.);
+}
+
+#[test]
+fn no_spawn_row_needs_an_initial_contact_correction() {
+    for n in 1..=64 {
+        let mut g = yard(n);
+        let before = g.runners;
+        tick(&mut g, Input::default());
+        for (i, r) in before.iter().take(g.count()).enumerate() {
+            let d = g.runners[i].p - r.p;
+            assert!(d.x.abs() + d.z.abs() < 0.0001, "size {n} seat {i}: {d}");
+        }
+    }
+}
+
+#[test]
+fn a_wall_side_passenger_gets_a_clear_exit_not_a_second_overlapping_hull() {
+    let mut g = yard(2);
+    let boundary = g.field().scale() * accelerated::sim::HALF_X;
+    let dock = Vec3::new(boundary - 1., 0.02, 8.);
+    g.runners[0].p = dock - Vec3::X * 2.;
+    g.runners[2].p = dock;
+    g.runners[2].aim = Vec3::NEG_Z;
+    tick(
+        &mut g,
+        Input {
+            grapple: true,
+            ..default()
+        },
+    );
+    assert_eq!(g.runners[0].ride.driver, Some(2));
+    tick(&mut g, Input::default());
+    assert_eq!(g.runners[0].ride.driver, None);
+    assert!(g.runners[0].p.x < boundary - 2.7);
+    assert!(g.runners[0].p.distance(g.runners[2].p) > 2.);
+    let h = Vec3::new(0.88, 0.60, 0.97);
+    assert!(
+        !g.arena
+            .tiles
+            .iter()
+            .any(|t| t.active() && t.overlaps(g.runners[0].p + Vec3::Y * h.y, h))
+    );
+}
+
+#[test]
+fn two_clients_converge_on_the_authoritative_crossing() {
+    let mut server = Server::with_teams(
+        "127.0.0.1:0".parse().unwrap(),
+        Mode::Convoy,
+        Teams::new(1).unwrap(),
+    )
+    .unwrap();
+    let mut clients = [0, 1].map(|_| {
+        (
+            Client::connect(&server.invite()).unwrap(),
+            Match::new(Mode::Break),
+        )
+    });
+    for step in 0..60 {
+        for (c, g) in &mut clients {
+            c.step(g, Input::default()).unwrap();
+        }
+        if step == 19 {
+            crossing(&mut server.game, 0.);
+        }
+        server.step().unwrap();
+        for (c, g) in &mut clients {
+            c.poll(g).unwrap();
+        }
+    }
+    assert!(server.game.runners[0].p.x < -0.87 && server.game.runners[1].p.x > 0.87);
+    for (_, g) in clients {
+        for j in 0..2 {
+            assert!(g.runners[j].p.distance(server.game.runners[j].p) < 0.12);
+            assert_eq!(g.runners[j].ride, server.game.runners[j].ride);
+        }
+    }
+}
+
+#[test]
+fn a_boxed_in_rider_leaves_only_when_a_real_exit_opens() {
+    let mut g = yard(3);
+    let p = Vec3::new(0., 0.02, 9.);
+    g.runners[2].p = p;
+    g.runners[2].aim = Vec3::NEG_Z;
+    g.runners[0].p = p + Vec3::X * 2.19;
+    for (j, dir) in [
+        (1, Vec3::X),
+        (3, Vec3::NEG_X),
+        (4, Vec3::Z),
+        (5, Vec3::NEG_Z),
+    ] {
+        g.runners[j].p = p + dir * 2.19;
+    }
+    tick(
+        &mut g,
+        Input {
+            grapple: true,
+            ..default()
+        },
+    );
+    assert_eq!(g.runners[0].ride.driver, Some(2));
+    tick(&mut g, Input::default());
+    assert_eq!(g.runners[0].ride.driver, Some(2));
+    g.runners[1].p = p + Vec3::X * 7.;
+    tick(&mut g, Input::default());
+    assert_eq!(g.runners[0].ride.driver, None);
+    assert!(g.runners[0].p.x > 2.);
+}

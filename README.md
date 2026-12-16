@@ -127,10 +127,10 @@ Deck plates, walls, pillars, overhead spans and cover can all break. Missing til
 Pick **Freight Relay** under Playlists or Create Room. For a dedicated server use `--server --mode convoy --team-size 8`. This is a separate third-person playlist on the enlarged court, not a transport upgrade in on-foot matches. Take the core through a gold side relay, then drive across the far gate. An opposing catch cancels the charge.
 
 - Stop in your home bay before taking damage. Press **1–9 / 0** to choose one of ten frames, or **Q** to cycle. **WASD** steers, **Shift** boosts and **Space** jumps or climbs. Hold **Ctrl** or **C** for wheel braking or descent.
-- Near a friendly crew frame, hold **E** or the right mouse button to ride. Release to leave. Each compatible frame currently carries one passenger. **Left mouse** uses the assigned rig, or throws the core if you have it. **F** passes.
+- Near a friendly crew frame, hold **E** or the right mouse button to ride. Release to leave. If every exit is blocked, you stay seated until a clear spot opens. Each compatible frame currently carries one passenger. **Left mouse** uses the assigned rig, or throws the core if you have it. **F** passes.
 - Four outer modules can break away. Lost modules reduce drive, steering, boost and air lift in that order. Your shield recovers but the modules stay off until repaired or reprinted. **Z** on Weaver repairs a nearby group, one module per vehicle. On Vesper it restores shields at the nearest side relay. Both actions share the boost cooldown.
 
-Meet the [ten original frames and their workshops](docs/FIELD_GUIDE.md#freight-relay). The driving model is arcade-style. Vehicles currently share a simple collision box against the arena and do not collide with one another. Large matches still need human playtests.
+Meet the [ten original frames and their workshops](docs/FIELD_GUIDE.md#freight-relay). The server resolves arcade-style vehicle contact. Heavier frames give less ground. Riders do not count as a second vehicle, and a high flier can pass over a ground frame. Scrapes do not drain shields or break modules. The contact proxy is round, so cosmetic fins can still pass through each other. Large matches still need human playtests.
 
 ## Closed Circuit
 
@@ -176,9 +176,10 @@ cargo run --locked -- --court ravel --team-size 8 --capture ravel.png --view are
 cargo run --locked -- --capture sky.png --view sky
 cargo run --locked -- --court fusebox --mode circuit --capture fusebox.png --view arena --tick 122
 cargo run --locked -- --mode convoy --frame 7 --capture lark.png --tick 115
+cargo run --locked -- --capture crossing.png --view crossing --tick 12
 ```
 
-For close-ups, use `--view portrait` or `--view frame`. The `pulse` view isolates Bellweather at the gantry. The `swing` view pauses a scripted Orbitbreak play at Pulse contact. The `cadence` view writes 72 PNGs to a **new** directory, sampling every second simulation tick (60 frames per second of game time). Use `cadence-wide` for the same take at 94°. These are offscreen captures, not a performance measurement. The `breach`, `critical` and `recovery` views stage short Closed Circuit duels with scripted inputs, not substituted HUD values.
+The `crossing` view starts two skates on a converging line and renders the resulting contact. For close-ups, use `--view portrait` or `--view frame`. The `pulse` view isolates Bellweather at the gantry. The `swing` view pauses a scripted Orbitbreak play at Pulse contact. The `cadence` view writes 72 PNGs to a **new** directory, sampling every second simulation tick (60 frames per second of game time). Use `cadence-wide` for the same take at 94°. These are offscreen captures, not a performance measurement. The `breach`, `critical` and `recovery` views stage short Closed Circuit duels with scripted inputs, not substituted HUD values.
 
 The desktop has been compiled and frames captured offscreen using software Vulkan. Automated tests exercise movement, destruction, scoring, room launch, bad invites, capacity and packet loss. A dedicated local server has been exercised with two separate bot processes and a [128-client loopback workload](docs/NETWORK.md#large-rooms). Wide-area latency, controller hardware and real sound output still need playtesting. The software renderer is not a frame-rate benchmark.
 

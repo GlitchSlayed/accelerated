@@ -81,3 +81,9 @@ On Fusebox and Ravel, the first seat to resolve simultaneous actions rotates aft
 
 
 The eight Ravel ramps use locally reconstructed planes. The course and tile IDs determine their orientation and slope; no surface arrays are sent over the network. The simulation uses those planes for a runner’s footprint, slide jumps, grapple intersections and the rebound of a dropped core. A loopback test joins two clients, knocks out a ramp on the host and compares each client’s course, grade and missing tile.
+
+## Freight contact
+
+The server sweeps active drivers along X and resolves overlapping pairs in two passes. Hull corrections respect intact court surfaces. A passenger’s stowed frame has no collision proxy. A dismount looks for a free place beside the driver, then behind and ahead. When none is safe, the passenger remains aboard until space opens. Clients keep predicting steering and arena motion. They never award a local vehicle collision against an interpolated or stale peer. Velocity and position corrections travel in the existing server snapshot.
+
+With driver contacts active, an ORB7 loopback run used 128 clients for 720 ticks in 6.000 seconds. All clients received 180 snapshots. The measured server step was 1.111 ms at p95 and 6.032 ms at maximum, with no steps over the 8.33 ms budget in this sample. Peak payload was 1,024 bytes; average server payload was 230.0 kbit/s per client. This single local run excludes rendering, IP overhead and wide-area transit. It is not a hosted-match guarantee.

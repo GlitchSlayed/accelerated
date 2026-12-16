@@ -50,6 +50,7 @@ pub enum Part {
     Core,
     Fragment(usize),
     Shock(usize, usize),
+    Scrape(usize),
     Relay(f32),
     Hand(f32),
     Palm(f32),
@@ -290,6 +291,10 @@ pub fn setup(
         spawn(Part::Relay(sign), meshes.add(art::relay().finish()), false);
     }
     let fleet = crate::fleet::Library::bake(&mut meshes);
+    let scrape = meshes.add(crate::fleet::scrape().finish());
+    for i in 0..10 {
+        spawn(Part::Scrape(i), scrape.clone(), false);
+    }
     for (side, near) in pulse.near.iter().enumerate() {
         let echo = meshes.add(crate::pulse::echo(side).finish());
         let shock = meshes.add(art::shock(side).finish());
@@ -406,6 +411,10 @@ fn viewpoint(s: &mut Session, g: &Match, dt: f32) -> Transform {
     if s.lobby() {
         s.fov = 0.944;
         return Transform::from_xyz(0.15, 1.08, -3.17).looking_at(v(0.08, 1.023, 0.), Vec3::Y);
+    }
+    if s.view == View::Crossing {
+        s.fov = 0.818;
+        return Transform::from_xyz(2.06, 1.78, -0.83).looking_at(v(0., 0.69, -4.52), Vec3::Y);
     }
     if s.view == View::Pulse {
         s.fov = 0.586;
@@ -802,11 +811,30 @@ pub fn sync(
                     .with_rotation(Quat::from_scaled_axis(shard.spin * shard.age))
                     .with_scale(Vec3::splat(shard.size * ((2.6 - shard.age) * 2.65).min(1.)))
             }),
+            Part::Scrape(i) => g
+                .impacts
+                .get(i)
+                .filter(|b| {
+                    g.mode == Mode::Convoy
+                        && !studio
+                        && (b.radius - accelerated::convoy::SCRAPE_RADIUS).abs() < 0.005
+                        && b.t < 0.25
+                })
+                .map(|b| {
+                    let u = ((b.t + s.subtick()) / 0.25).clamp(0., 1.);
+                    let radius = 0.38 + 1.36 * (1. - (1. - u).powi(3));
+                    let height = 1. + 0.31 * u;
+                    Transform::from_translation(b.p + Vec3::Y * (0.11 + 0.37 * u - 0.53 * u * u))
+                        .with_rotation(Quat::from_rotation_y(b.p.x + b.p.z))
+                        .with_scale(v(radius, height, radius))
+                }),
             Part::Shock(i, side) => g
                 .impacts
                 .get(i)
                 .filter(|b| {
                     side == b.side
+                        && !(g.mode == Mode::Convoy
+                            && (b.radius - accelerated::convoy::SCRAPE_RADIUS).abs() < 0.005)
                         && (!hands || s.camera.translation.distance(b.p) > b.radius * 1.02 + 0.15)
                 })
                 .map(|b| {

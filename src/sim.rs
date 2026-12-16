@@ -147,6 +147,10 @@ impl Runner {
         };
         runner.reset_kit(i, mode);
         if mode == Mode::Convoy {
+            // Stagger rows enough to clear a frame on the 12..16 and
+            // 17..32 courts, without moving the front row or the gate.
+            let step = teams.layout(mode).scale() * 0.691;
+            runner.p.z -= attack(team(i)) * (i / 22) as f32 * (2.08 - step).max(0.);
             runner.ride.frame = ((i / 2) % 10) as u8;
             runner.rig = runner.ride.spec().rig;
         }
@@ -964,6 +968,9 @@ impl Match {
             } else if !holding && input.strike && r.strike_cd <= 0. && r.rig == Rig::Shear {
                 self.strike(i);
             }
+        }
+        if self.mode == Mode::Convoy {
+            self.vehicle_contacts();
         }
         self.mount_crew();
         self.update_core();

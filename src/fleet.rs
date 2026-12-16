@@ -830,3 +830,21 @@ pub fn distant(side: usize, index: usize, part: usize) -> Model {
     }
     m
 }
+
+/// Short fan of amber flecks where two skates brush. No extra replicated entities.
+pub fn scrape() -> Model {
+    let mut m = Model::default();
+    for n in 0..35 {
+        let angle = n as f32 * 2.399963;
+        let d = 0.35 + 0.63 * (n * 17 % 29) as f32 / 29.;
+        let at = v(
+            angle.cos() * d,
+            0.05 + 0.61 * (n * 11 % 19) as f32 / 19.,
+            angle.sin() * d,
+        );
+        let tip = at + v(angle.cos(), 0.23 + 0.7 * angle.cos(), angle.sin()) * (0.04 + 0.125 * d);
+        let color = if n % 4 == 1 { 0xfff2cc } else { 0xff9449 };
+        m.beam(at, tip, 0.016, 0.012, color, 4.8);
+    }
+    m
+}

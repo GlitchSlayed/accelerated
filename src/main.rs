@@ -66,7 +66,7 @@ Options:
   --mode break|relay|slip|circuit|convoy|free          Free Run is solo only
   --bind IP:PORT                         Default 0.0.0.0:38130 for --host and --server
   --seconds N                            Limit --bot or --simulate duration
-  --view play|breach|critical|recovery|arena|sky|kit|frame|pulse|swing|cadence|cadence-wide|portrait|lineup|menu|wardrobe|nocturne             Set the capture view
+  --view play|crossing|breach|critical|recovery|arena|sky|kit|frame|pulse|swing|cadence|cadence-wide|portrait|lineup|menu|wardrobe|nocturne             Set the capture view
   --frame N                              Show ride 1 through 10 in a Freight Relay capture
   --tick N                               Advance a capture to simulation tick N";
 #[derive(Default)]
@@ -188,6 +188,7 @@ impl Options {
                     if !matches!(
                         opt.view.as_str(),
                         "play"
+                            | "crossing"
                             | "breach"
                             | "critical"
                             | "recovery"
