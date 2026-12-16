@@ -92,7 +92,46 @@ pub struct Contact {
 
 impl Arena {
     pub fn scaled(stretch: Vec3) -> Self {
-        let mut arena = Self::new();
+        Self::stretch(Self::new(), stretch)
+    }
+    pub fn field(teams: crate::format::Teams) -> Self {
+        if teams.fusebox() {
+            Self::stretch(Self::fusebox(), teams.stretch())
+        } else {
+            Self::scaled(teams.stretch())
+        }
+    }
+    /// Reuse the perimeter and slot order. Only interior pieces change, so
+    /// every anchor, fracture and rebuild continues to resolve by tile id.
+    pub fn fusebox() -> Self {
+        let mut a = Self::new();
+        for t in &mut a.tiles {
+            let x = t.at.x.signum();
+            let z = t.at.z.signum();
+            let v = Vec3::new;
+            let (at, size) = match t.kind {
+                // Two shutters close the sightline between opposite pads.
+                Kind::Pillar if t.at.z.abs() == 12. => {
+                    (v(3.45 * x, 2.08, 16. * z), v(6.9, 4.16, 1.32))
+                }
+                Kind::Pillar if t.at.z == 0. => (v(7.88 * x, 1.92, 0.), v(1.18, 3.84, 5.92)),
+                // Four quarters of the removable transfer bridge.
+                Kind::Canopy if t.at.z.abs() == 12. => {
+                    (v(4.31 * x, 4.06, 1.49 * z), v(8.62, 0.44, 2.98))
+                }
+                // Staggered transfer steps on either side of both loops.
+                Kind::Cover if t.at.z.abs() == 6. => {
+                    (v(10.62 * x, 1.23, 3.46 * z), v(4.15, 2.46, 3.83))
+                }
+                Kind::Cover => (v(11.88 * x, 0.57, 7.63 * z), v(4.15, 1.14, 4.45)),
+                _ => continue,
+            };
+            t.at = at;
+            t.half = size * 0.5;
+        }
+        a
+    }
+    fn stretch(mut arena: Self, stretch: Vec3) -> Self {
         for tile in &mut arena.tiles {
             tile.at *= stretch;
             tile.half *= stretch;

@@ -81,6 +81,12 @@ impl Server {
         Self::with_teams(address, mode, Teams::default())
     }
     pub fn with_teams(address: SocketAddr, mode: Mode, teams: Teams) -> io::Result<Self> {
+        if !teams.course().allows(mode) {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "This court is not available for this playlist.",
+            ));
+        }
         if mode == Mode::Practice {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,

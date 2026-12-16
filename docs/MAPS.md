@@ -1,6 +1,6 @@
 # Seven courts
 
-Two environments run in the current build: **Floodwall** and **Ravel**. Both use the same court collision. The Ravel bank and all five other layouts are proposals, not selectable maps. Team counts are design targets. Test criteria are goals, not measurements.
+Two collision layouts run in the current build: **Standard** and **Fusebox**. Floodwall and Ravel are available as local venue art; selecting a venue does not change the host’s layout. The Ravel bank and four remaining layouts are proposals. Counts and tests for those proposals are targets, not measurements.
 
 Read the plans from the blue gate toward the orange gate. The gold diamond is the core; the pink crosses show example break points. Solid mint and dashed orange paths trace two skill lines, not exact collision or guaranteed grapple distances. Only Slipstream and Free Run allow slide-hop chains.
 
@@ -58,7 +58,7 @@ After the last elevated train left Switchyard, its empty platforms became a stee
 
 ## 03 · Fusebox
 
-**Design · 1v1 – 2v2 · Orbitbreak  /  Closed Circuit**
+**Playable prototype · 1v1 – 2v2 · Orbitbreak  /  Closed Circuit**
 
 A figure eight with a decision at the crossing.
 
@@ -66,21 +66,21 @@ Two mail lifts used to trade sacks through a common shaft. Couriers made a sport
 
 ![Fusebox: original route diagram](maps/fusebox.svg)
 
-**Shape of play.** Two short loops cross at different heights. The upper bridge sees both doors but never the core directly underneath. One-way drops feed two exits, not a trap at the bottom.
+**Shape of play.** Two yellow loops cross under a four-section bridge. The upper bridge sees both shutters but not the core directly underneath. Both ends have a two-step side transfer. See the [current layout](media/fusebox.png).
 
 **A  /  Dead Letter.** Wall-jump inside the near lift, hook its top beam and let go just before the bridge. Drop through the opening to catch a carrier leaving below.
 
 **B  /  Return Address.** Start beneath the bridge. Run the inner wall into the far loop, air-jump through the open side and reverse the dash for a cutback to the scoring pad.
 
-**Defensive read.** A blue strobe in the shaft outlines anyone above. Hold the far door to stop the drop or chase the looping runner; the central divider blocks a view of both.
+**Defensive read.** A blue strip marks both sides of the high crossing. Hold the far door to stop the drop or chase the looping runner; the central divider blocks a view of both.
 
-**Break points.** Shatter the upper grate to open a drop through the bridge. Low loops and narrow solid side stairs survive. A damaged upper link also costs the defender an observation post.
+**Break points.** Shatter the upper grate to open a drop through the bridge. The lower loops and steps have their own breakable sections. Removing the bridge does not automatically remove either lower exit.
 
 **Reset.** Start behind opposite shutter backs. The first turn hides each reset. Restore the grate and return the core to the lower crossing before the next faceoff.
 
-**Playtest target.** Complete ten lower-loop recoveries with the grate gone. Require two viable exits from the bottom and no direct sightline from one reset pad to the other.
+**Checks.** The [route tests](../tests/fusebox.rs) drive ten lower-loop exits at each size with all four upper plates gone, check every pair of opposing pads, pull a grapple anchor away and verify that two local clients receive the same missing bridge plate. Human movement and balance still need review.
 
-**Light and material.** A pale slit of winter sky above a deep ink shaft. A yellow mail stripe follows the lower loop; upper steel stays white.
+**Light and material.** A yellow mail stripe follows the lower loop; pale steel marks the transfer and cold light outlines the upper cut. The surrounding skyline is shared with the selected venue.
 
 ## 04 · Siltglass
 

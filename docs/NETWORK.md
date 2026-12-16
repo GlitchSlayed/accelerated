@@ -72,3 +72,9 @@ One Linux loopback sample used one process with 128 real UDP clients, scripted m
 cargo test --profile preview --locked --no-default-features --test scale freight_loopback -- --ignored --nocapture
 cargo test --profile preview --locked --no-default-features --test convoy measure_freight_routes -- --ignored --nocapture
 ```
+
+## ORB7: host-selected courses
+
+A single extra byte identifies the physical court before any runner, tether or tile is decoded. Fusebox is accepted only for one or two per side in Orbitbreak and Closed Circuit. A host cannot select it in Freight Relay, and a client cannot override the host's court with a local art setting. Both layouts keep the 136-slot fracture table. Selecting a venue only changes artwork. The maximum all-tether stress sample is now 1,107 bytes in Orbitbreak and 1,139 bytes in Freight Relay. Earlier ORB6 measurements above describe the earlier build.
+
+On Fusebox only, the first seat to resolve simultaneous actions rotates after each score regardless of which team scored. Both teams get a mirrored bot launch cadence. Stale packets cannot start a new round or select a different court.

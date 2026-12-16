@@ -726,9 +726,11 @@ pub fn sync(
 Port 38130 is optional."
                     .into()
             } else if waiting {
-                "Empty seats fill with bots at launch.
-Friends can join a match in progress."
-                    .into()
+                if g.teams.fusebox() {
+                    "Fusebox  /  upper grate and lower loops.\nEmpty seats fill with bots at launch.".into()
+                } else {
+                    "Empty seats fill with bots at launch.\nFriends can join a match in progress.".into()
+                }
             } else if s.front.panel == crate::front::Panel::Kit {
                 "Left / right changes the selected item.
 A / D rotates the preview."
@@ -757,6 +759,15 @@ Settings apply for this session."
             Join => Some(
                 if waiting {
                     "Online  /  Rooms are invite-only"
+                } else if s.front.teams.size() <= 2
+                    && accelerated::format::Course::Fusebox.allows(s.selected)
+                    && matches!(s.front.panel, crate::front::Panel::Home | crate::front::Panel::Host | crate::front::Panel::Playlists)
+                {
+                    if s.front.teams.fusebox() {
+                        "M / RB   FUSEBOX      LEFT/RIGHT  SIZE"
+                    } else {
+                        "M / RB   STANDARD     LEFT/RIGHT  SIZE"
+                    }
                 } else {
                     "H HOST   J JOIN   LEFT/RIGHT TEAM SIZE"
                 }

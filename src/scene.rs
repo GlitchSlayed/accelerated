@@ -31,7 +31,7 @@ pub struct Studio;
 pub struct PilotCamera;
 #[derive(Component, Clone, Copy)]
 pub enum Part {
-    Tile(usize),
+    Tile(usize, bool),
     Sky,
     Lamps,
     Echo(usize, usize),
@@ -205,7 +205,7 @@ pub fn setup(
         let mut obj = commands.spawn((
             kind,
             Mesh3d(h),
-            MeshMaterial3d(if matches!(kind, Part::Tile(_)) {
+            MeshMaterial3d(if matches!(kind, Part::Tile(..)) {
                 cast.clone()
             } else if lit {
                 shell.clone()
@@ -227,7 +227,7 @@ pub fn setup(
     spawn(Part::Bay, meshes.add(crate::foundry::bay().finish()), true);
     for (i, tile) in accelerated::arena::Arena::new().tiles.iter().enumerate() {
         spawn(
-            Part::Tile(i),
+            Part::Tile(i, false),
             meshes.add(
                 if s.stadium {
                     crate::stadium::court(*tile)
@@ -236,6 +236,17 @@ pub fn setup(
                 }
                 .cast_at(tile.at),
             ),
+            true,
+        );
+    }
+    for (i, tile) in accelerated::arena::Arena::fusebox()
+        .tiles
+        .iter()
+        .enumerate()
+    {
+        spawn(
+            Part::Tile(i, true),
+            meshes.add(crate::fusebox::tile(*tile).cast_at(tile.at)),
             true,
         );
     }
@@ -412,6 +423,11 @@ fn viewpoint(s: &mut Session, g: &Match, dt: f32) -> Transform {
         let at = v(1.5, 4.4, 17.) * g.field().scale().max(1.);
         return Transform::from_translation(at).looking_at(at + v(-0.18, 0.418, -1.), Vec3::Y);
     }
+    if s.view == View::Arena && g.teams.fusebox() {
+        s.fov = 1.091;
+        return Transform::from_translation(v(12.77, 18.4, 21.84) * g.field().scale())
+            .looking_at(v(-1.64, 0.65, -2.12), Vec3::Y);
+    }
     if s.view == View::Arena && s.stadium {
         s.fov = 1.108;
         return Transform::from_translation(v(14., 22.5, 29.) * g.field().scale().max(1.))
@@ -556,7 +572,7 @@ pub fn sync(
                     .with_scale(Vec3::splat(g.field().scale().max(1.)))
             }),
             Part::Bay => studio.then(Transform::default),
-            Part::Tile(_) | Part::Goal(_) | Part::Sky | Part::Relay(_) if studio => None,
+            Part::Tile(..) | Part::Goal(_) | Part::Sky | Part::Relay(_) if studio => None,
             Part::Rig(_, _) if s.view.studio() => None,
             Part::Goal(side) => Some(
                 Transform::from_translation(flat(g.gate(1 - side))).with_scale(g.field().stretch()),
@@ -567,7 +583,8 @@ pub fn sync(
             Part::Lamps | Part::Sky => Some(Transform::from_scale(Vec3::splat(
                 g.field().scale().max(1.),
             ))),
-            Part::Tile(i) => {
+            Part::Tile(_, fuse) if fuse != g.teams.fusebox() => None,
+            Part::Tile(i, _) => {
                 let tile = g.arena.tiles[i];
                 tile.active().then(|| {
                     Transform::from_translation(tile.at).with_scale(

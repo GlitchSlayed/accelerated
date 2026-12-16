@@ -1,9 +1,10 @@
 # Development plan
 
-The first court is a systems test: one rules engine handles bot matches, a player-hosted room and a dedicated server. The most important result is that players can trust the same gate, grapple anchors and broken floor on every machine.
+The first courts share one simulation for bot matches, a player-hosted room and a dedicated server. The most important result is that players can trust the same gate, grapple anchors and broken floor on every machine.
 
 ## Current slice
 
+- Standard and Fusebox are selectable layouts. Floodwall and the Ravel stadium are local venue art.
 - Five competitive playlists and one solo movement lab. Freight Relay adds ten frames, one passenger on crew frames, modular damage and service on an enlarged court.
 - Twelve independent cosmetic slots with thirty-six original parts, in-game maker histories, local save and visual replication.
 - Single-player bot fill and configurable rooms from one to 64 per side; 128-client loopback measured, WAN play unverified.

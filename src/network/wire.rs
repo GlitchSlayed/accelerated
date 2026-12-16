@@ -491,6 +491,10 @@ pub(super) fn pack_snapshot(g: &Match, h: Header, key: &RoomKey) -> Vec<u8> {
     w.0.extend(h.peers.to_le_bytes());
     w.u8(u8::from(h.waiting));
     w.u8(g.teams.size() as u8);
+    w.u8(match g.teams.course() {
+        crate::format::Course::Standard => 0,
+        crate::format::Course::Fusebox => 1,
+    });
     w.u8(match g.mode {
         Mode::Break => 0,
         Mode::Relay => 1,
@@ -557,7 +561,11 @@ pub(super) fn unpack_snapshot(bytes: &[u8], key: &RoomKey) -> Option<Snapshot> {
     let echoed = r.u32()?;
     let peers = u128::from_le_bytes(r.take()?);
     let waiting = r.u8()? != 0;
-    let teams = crate::format::Teams::new(r.u8()? as usize)?;
+    let teams = crate::format::Teams::new(r.u8()? as usize)?.on(match r.u8()? {
+        0 => crate::format::Course::Standard,
+        1 => crate::format::Course::Fusebox,
+        _ => return None,
+    })?;
     if slot >= teams.slots()
         || peers & (1u128 << slot) == 0
         || (teams.slots() < 128 && peers >> teams.slots() != 0)
@@ -575,6 +583,9 @@ pub(super) fn unpack_snapshot(bytes: &[u8], key: &RoomKey) -> Option<Snapshot> {
         },
         teams,
     );
+    if g.teams != teams {
+        return None;
+    }
     g.tick = r.u64()?;
     g.score = [r.u8()?, r.u8()?];
     g.winner = r.index(2)?;

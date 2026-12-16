@@ -308,7 +308,7 @@ pub fn run(options: Options) -> io::Result<()> {
                 "portrait" => View::Portrait,
                 "lineup" => View::Lineup,
                 "arena" => {
-                    if s.stadium && options.capture.is_some() {
+                    if (s.stadium || game.teams.fusebox()) && options.capture.is_some() {
                         s.hud = false;
                     }
                     View::Arena
@@ -569,6 +569,22 @@ fn advance(
                 s.front
                     .navigate(nav, &mut s.selected, &mut s.sensitivity, &mut s.smoothing)
             };
+            use accelerated::format::Course;
+            if !s.front.teams.course().allows(s.selected) {
+                s.front.teams = s.front.teams.standard();
+            }
+            if (hit(KeyCode::KeyM) || tapped(G::RightTrigger))
+                && !s.hints
+                && matches!(s.front.panel, Panel::Home | Panel::Playlists | Panel::Host)
+                && Course::Fusebox.allows(s.selected)
+                && s.front.teams.size() <= 2
+            {
+                s.front.teams = if s.front.teams.fusebox() {
+                    s.front.teams.standard()
+                } else {
+                    s.front.teams.on(Course::Fusebox).unwrap()
+                };
+            }
             if old != s.selected || before_teams != s.front.teams {
                 s.front.page = 0;
                 s.status.clear();

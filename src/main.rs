@@ -1,5 +1,5 @@
 use accelerated::{
-    format::Teams,
+    format::{Course, Teams},
     network::{Client, Invite, PORT, Server},
     sim::{DT, Match, Mode},
 };
@@ -23,6 +23,8 @@ mod fleet;
 mod foundry;
 #[cfg(feature = "desktop")]
 mod front;
+#[cfg(feature = "desktop")]
+mod fusebox;
 #[cfg(feature = "desktop")]
 mod game;
 #[cfg(feature = "desktop")]
@@ -59,6 +61,7 @@ const HELP: &str = "Accelerated // Orbitbreak
 
 Options:
   --team-size N                          1 to 64 per side (default: 3)
+  --court standard|fusebox                Host layout: Fusebox is 1v1 or 2v2 in break or circuit
   --venue floodwall|stadium                Select local venue artwork
   --mode break|relay|slip|circuit|convoy|free          Free Run is solo only
   --bind IP:PORT                         Default 0.0.0.0:38130 for --host and --server
@@ -91,6 +94,8 @@ impl Options {
     }
     fn parse() -> Result<Self, String> {
         let mut opt = Self::default();
+        let mut course = Course::Standard;
+        let mut explicit_size = false;
         let mut it = env::args().skip(1);
         while let Some(a) = it.next() {
             let mut arg = || {
@@ -113,7 +118,15 @@ impl Options {
                         }
                     }
                 }
+                "--court" => {
+                    course = match arg()?.as_str() {
+                        "standard" => Course::Standard,
+                        "fusebox" => Course::Fusebox,
+                        _ => return Err("Choose standard or fusebox for --court.".into()),
+                    }
+                }
                 "--team-size" => {
+                    explicit_size = true;
                     opt.teams = arg()?
                         .parse()
                         .ok()
@@ -213,6 +226,21 @@ impl Options {
         }
         if opt.frame.is_some() && (opt.mode != Mode::Convoy || opt.capture.is_none()) {
             return Err("--frame applies only to --mode convoy --capture.".to_owned());
+        }
+        if course == Course::Fusebox {
+            if opt.join.is_some() {
+                return Err("The host selects the court. Omit --court when joining.".into());
+            }
+            if !course.allows(opt.mode) {
+                return Err("Fusebox supports Orbitbreak or Closed Circuit.".into());
+            }
+            if !explicit_size {
+                opt.teams = Teams::new(2).unwrap();
+            }
+            opt.teams = opt
+                .teams
+                .on(course)
+                .ok_or("Fusebox supports one or two per team.")?;
         }
         Ok(opt)
     }

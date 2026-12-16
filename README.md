@@ -41,13 +41,17 @@ Select **Quick play** to begin. Tide attacks the orange gate, Ember attacks the 
 
 ![The Dispatch menu, player showcase and party seats rendered by Bevy](docs/media/dispatch.png)
 
-## Two venues, one court
+## Pick a court
 
 ![Ravel, with a live scoreboard, concrete terraces and blue-hour floodlights](docs/media/ravel.png)
 
 **Floodwall** is the industrial court under the rings. **Ravel** surrounds the same playable floor with a stadium, painted lanes and a scoreboard that follows the match. Add `--venue stadium` on your machine to use it, or leave the flag off for Floodwall. The venue changes the art, not the host's layout or rules.
 
-[Seven courts: route diagrams and 14 skill lines](docs/MAPS.md) separates the live layout from six proposed layouts, including a banked oval for Ravel. Try the high canopy catch on Floodwall now. The bank, lower galleries and large port are designs, not selectable routes.
+![Fusebox: yellow return lanes cross below the four-plate transfer bridge](docs/media/fusebox.png)
+
+**Fusebox** is a separate 1v1 and 2v2 layout for Orbitbreak and Closed Circuit. Set either size on Dispatch, Playlists or Create Room, then press **M** or the controller’s right bumper to toggle between Standard and Fusebox. The host picks the court. To start a dedicated duel room, add `--server --mode break --court fusebox --team-size 1`. Without an explicit size, `--court fusebox` starts at 2v2.
+
+Follow the yellow track under the transfer bridge, or use the raised side steps and tether to take the upper lane. Each bridge quarter can break independently. Shutters interrupt the initial view between teams. [Seven courts: route diagrams and 14 skill lines](docs/MAPS.md) distinguishes the playable layouts from the remaining plans.
 
 ## Pick a team size
 
@@ -137,7 +141,7 @@ Run `cargo run --profile preview --locked -- --host --mode circuit` or pick **Cl
 | 5 | Aureole | A delayed, bright single tag that can strip the carrier. |
 | 6 | Nocturne | A rose-lit energy katana. The windup ring warns opponents before the arc. |
 
-**Q** or controller West cycles the available rigs. Blue-green and orange traces show the crossing lines. A low shield prompts a warning; the shield recharges after a quiet interval. Device heat vents automatically. The server owns both vitality layers, tags, cover and possession. Use the same build on every peer: the ORB6 room format does not accept older packets.
+**Q** or controller West cycles the available rigs. Blue-green and orange traces show the crossing lines. A low shield prompts a warning; the shield recharges after a quiet interval. Device heat vents automatically. The server owns both vitality layers, tags, cover and possession. Use the same build on every peer: the ORB7 room format does not accept older packets.
 
 ![Glint crossing light trails in first person in Closed Circuit](docs/media/circuit.png)
 
@@ -166,6 +170,7 @@ cargo run --locked -- --capture swing.png --view swing
 cargo run --locked -- --capture slam-frames --view cadence
 cargo run --locked -- --venue stadium --capture ravel.png --view arena --tick 103
 cargo run --locked -- --capture sky.png --view sky
+cargo run --locked -- --court fusebox --mode circuit --capture fusebox.png --view arena --tick 122
 cargo run --locked -- --mode convoy --frame 7 --capture lark.png --tick 115
 ```
 

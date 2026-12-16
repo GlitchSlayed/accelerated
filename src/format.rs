@@ -6,15 +6,40 @@ use bevy::prelude::*;
 pub const MAX_TEAM: usize = 64;
 pub const PRESETS: [usize; 8] = [1, 2, 3, 4, 8, 16, 32, 64];
 #[derive(Copy, Clone, Debug, Eq, PartialEq)]
-pub struct Teams(u8);
+pub enum Course {
+    Standard,
+    Fusebox,
+}
+impl Course {
+    pub fn allows(self, mode: crate::sim::Mode) -> bool {
+        use crate::sim::Mode;
+        self == Self::Standard || matches!(mode, Mode::Break | Mode::Circuit)
+    }
+}
+#[derive(Copy, Clone, Debug, Eq, PartialEq)]
+pub struct Teams(u8, Course);
 impl Default for Teams {
     fn default() -> Self {
-        Self(3)
+        Self(3, Course::Standard)
     }
 }
 impl Teams {
     pub fn new(n: usize) -> Option<Self> {
-        (1..=MAX_TEAM).contains(&n).then_some(Self(n as u8))
+        (1..=MAX_TEAM)
+            .contains(&n)
+            .then_some(Self(n as u8, Course::Standard))
+    }
+    pub fn on(self, course: Course) -> Option<Self> {
+        (course == Course::Standard || self.size() <= 2).then_some(Self(self.0, course))
+    }
+    pub fn course(self) -> Course {
+        self.1
+    }
+    pub fn fusebox(self) -> bool {
+        self.1 == Course::Fusebox
+    }
+    pub fn standard(self) -> Self {
+        Self(self.0, Course::Standard)
     }
     pub fn size(self) -> usize {
         self.0 as usize
@@ -37,6 +62,9 @@ impl Teams {
                 .find(|n| *n < self.size())
                 .unwrap_or(MAX_TEAM)
         } as u8;
+        if self.size() > 2 {
+            self.1 = Course::Standard;
+        }
     }
     pub fn scale(self) -> f32 {
         match self.0 {
@@ -53,6 +81,9 @@ impl Teams {
         Vec3::new(self.scale(), 1., self.scale())
     }
     pub fn court(self) -> &'static str {
+        if self.fusebox() {
+            return "Fusebox";
+        }
         match self.0 {
             1 | 2 => "Spur",
             3 => "Aerostat",

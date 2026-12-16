@@ -442,13 +442,15 @@ impl Match {
     pub fn with_teams(mode: Mode, teams: Teams) -> Self {
         let teams = if mode == Mode::Practice {
             Teams::default()
+        } else if !teams.course().allows(mode) {
+            teams.standard()
         } else {
             teams
         };
         Self {
             mode,
             teams,
-            arena: Arena::scaled(teams.layout(mode).stretch()),
+            arena: Arena::field(teams.layout(mode)),
             runners: std::array::from_fn(|i| Runner::spawn(i, teams, mode)),
             kits: std::array::from_fn(crate::equipment::Suit::preset),
             ball: Core::default(),
@@ -579,7 +581,7 @@ impl Match {
                 r.rig = r.ride.spec().rig;
             }
         }
-        self.arena = Arena::scaled(self.field().stretch());
+        self.arena = Arena::field(self.field());
         self.ball = Core::default();
         self.impacts.clear();
         self.ribbons.clear();
@@ -650,6 +652,36 @@ impl Match {
                 destination = shuttling;
             }
         }
+        // Reserve a doorway until the entire body clears the shutter. A
+        // direct ray through the gate is deliberately blocked on Fusebox.
+        if self.teams.fusebox() {
+            let k = self.teams.scale();
+            let z = r.p.z / k;
+            let goal = destination.z / k;
+            for sign in [-1., 1.] {
+                let from = z * sign;
+                let to = goal * sign;
+                let toward = if from > 13.0 && to < 13.0 {
+                    -1.
+                } else if from < 19.0 && to > 19.0 && from > 6.0 {
+                    1.
+                } else {
+                    continue;
+                };
+                let lane = if r.p.x.abs() > k * 2. {
+                    r.p.x.signum()
+                } else {
+                    attack(side) * if rank == 0 { -1. } else { 1. }
+                };
+                let exit = if r.p.x.abs() < 8.1 * k {
+                    16. - toward * 2.6
+                } else {
+                    16. + toward * 4.0
+                };
+                destination = Vec3::new(lane * 9.55 * k, 1., sign * exit * k);
+                break;
+            }
+        }
         let nearest = (0..self.count())
             .filter(|j| self.active(*j) && team(*j) != side)
             .min_by(|a, b| {
@@ -695,8 +727,12 @@ impl Match {
         let jump = (r.grounded && (obstacle || ledge || hopping || (has && dist < 3.7)))
             || (r.wall_running && r.wall_time > 0.32)
             || (!r.grounded && r.can_air_jump && r.v.y < -1. && (obstacle || r.p.y < -0.25));
-        let dash =
-            r.dash_cd == 0. && to.length() > 7. && (has || (self.tick + 47 * i as u64) % 257 == 31);
+        // Mirror the launch cadence across the two lift shutters. The second
+        // seat takes the other door instead of following the first runner.
+        let phase_slot = if self.teams.fusebox() { rank } else { i };
+        let dash = r.dash_cd == 0.
+            && to.length() > 7.
+            && (has || (self.tick + 47 * phase_slot as u64) % 257 == 31);
         let grapple = r.hook.is_some()
             || (to.length() > 12.
                 && !r.grounded
@@ -837,7 +873,21 @@ impl Match {
         if self.mode == Mode::Convoy {
             self.crew(&inputs);
         }
-        for (i, &input) in inputs.iter().enumerate().take(count) {
+        // With mirrored routes, simultaneous contact on the first circuit
+        // often lands on exactly the same tick. Alternate first-seat priority
+        // after every point, independently of which side scored.
+        let first = if self.teams.fusebox() {
+            (self.score[0] + self.score[1]) as usize % count
+        } else {
+            0
+        };
+        for seat in 0..count {
+            let i = if seat + first >= count {
+                seat + first - count
+            } else {
+                seat + first
+            };
+            let input = inputs[i];
             if self.runners[i].down > 0. {
                 self.runners[i].down -= DT;
                 if self.runners[i].down <= 0. {
