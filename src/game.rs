@@ -382,7 +382,12 @@ pub fn run(options: Options) -> io::Result<()> {
     } else if let Some(invite) = options.join.as_ref() {
         s.join(&mut game, invite)?;
     } else if options.demo || options.capture.is_some() {
-        if matches!(options.view.as_str(), "wardrobe" | "nocturne") {
+        if options.view == "join" {
+            // Documentation-only TEST-NET-1 address. No session or socket.
+            s.screen = Screen::Join;
+            s.room = "192.0.2.45:38130#23456789abcdefgh".into();
+            s.status = "Example invite. No connection made.".into();
+        } else if matches!(options.view.as_str(), "wardrobe" | "nocturne") {
             s.front.focus(Panel::Kit, 1);
             s.front.slot = 0;
             s.front.preview = 2;
@@ -606,6 +611,8 @@ fn advance(
     pads: Query<&Gamepad>,
     touches: Res<Touches>,
     mut gestures: Local<crate::touch::Gestures>,
+    #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
+    mut clipboard: Local<crate::invites::Bridge>,
 ) {
     let s = &mut *session;
     let g = &mut *game;
@@ -637,6 +644,14 @@ fn advance(
     if let Err(e) = s.poll(g) {
         s.error(g, e.to_string());
     }
+    #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
+    let accept = {
+        let handled = clipboard.update(s, &keys, window.focused);
+        if handled.typing {
+            typing.clear();
+        }
+        accept && !handled.accept && !clipboard.reading()
+    };
     if hit(KeyCode::F1) || (s.lobby() && tapped(G::North)) {
         s.hints = !s.hints;
     }
@@ -668,6 +683,7 @@ fn advance(
     match s.screen {
         Screen::Join => {
             for key in typing.read().filter(|e| e.state.is_pressed()) {
+                let before = s.room.len();
                 if let Some(text) = key.text.as_ref() {
                     for ch in text
                         .chars()
@@ -680,6 +696,11 @@ fn advance(
                 }
                 if key.key_code == KeyCode::Backspace {
                     s.room.pop();
+                }
+                if s.room.len() != before {
+                    #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
+                    clipboard.cancel();
+                    s.status.clear();
                 }
             }
             if esc {
@@ -805,6 +826,7 @@ fn advance(
             if hit(KeyCode::KeyM) || tapped(G::West) {
                 s.leave(g);
             } else if esc || accept || click {
+                s.status.clear();
                 s.screen = Screen::Playing;
                 entered = true;
             }

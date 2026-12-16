@@ -692,12 +692,8 @@ PAUSE               Resume or return to Dispatch"
             Menu(i) => {
                 let k = i as usize;
                 if joining {
-                    Some(match i {
-                        0 => "Enter the room invite".into(),
-                        1 => "Address:port#roomcode".into(),
-                        3 => format!("{}_", s.room),
-                        _ => String::new(),
-                    })
+                    col = if matches!(i, 0 | 3) { 0x95afc4 } else { TIDE };
+                    Some(join_row(&s.room, i))
                 } else if waiting {
                     Some(match i {
                         0 => s.selected.title().into(),
@@ -715,7 +711,8 @@ PAUSE               Resume or return to Dispatch"
                                 "Connected".into()
                             }
                         }
-                        4 => s.room.clone(),
+                        4 => s.room.chars().take(32).collect(),
+                        5 => s.room.chars().skip(32).collect(),
                         _ => String::new(),
                     })
                 } else {
@@ -766,7 +763,7 @@ PAUSE               Resume or return to Dispatch"
             ),
             Rule => Some(if joining {
                 "Use # or / before the code.
-Port 38130 is optional."
+IPv4 uses port 38130 if omitted."
                     .into()
             } else if waiting {
                 if g.teams.bell() {
@@ -838,6 +835,18 @@ Settings apply for this session."
                     }
                 } else if s.front.offline && s.front.teams.alternate(s.selected).is_none() {
                     "WEB  /  OFFLINE       LEFT/RIGHT  SIZE"
+                } else if joining {
+                    if cfg!(target_os = "macos") {
+                        "CMD+V  PASTE INVITE"
+                    } else {
+                        "CTRL+V  PASTE INVITE"
+                    }
+                } else if waiting && s.server.is_some() {
+                    if cfg!(target_os = "macos") {
+                        "CMD+C  COPY INVITE"
+                    } else {
+                        "CTRL+C  COPY INVITE"
+                    }
                 } else if waiting {
                     "Online  /  Rooms are invite-only"
                 } else if s.front.teams.alternate(s.selected).is_some()
@@ -1138,7 +1147,17 @@ Settings apply for this session."
                 .into(),
             ),
             Room => Some(if s.server.is_some() {
-                format!("Invite: {}", s.room)
+                let key = if cfg!(target_os = "macos") {
+                    "CMD+C"
+                } else {
+                    "CTRL+C"
+                };
+                let note = if s.status.is_empty() {
+                    format!("{key}   COPY INVITE")
+                } else {
+                    s.status.clone()
+                };
+                format!("Invite: {}\n{}", s.room, note)
             } else {
                 format!(
                     "Mouse {:.2}    Camera sway {}",
@@ -1214,6 +1233,55 @@ Settings apply for this session."
             node.top = px(y);
         }
     }
+}
+
+// Presentation only. Do not add spaces to the original invite sent to the parser.
+fn join_row(raw: &str, row: u8) -> String {
+    let parts = raw.split_once(['#', '/']);
+    let (addr, code) = parts.unwrap_or((raw, ""));
+    let cursor = if parts.is_none() { "_" } else { "" };
+    match row {
+        0 => "HOST ADDRESS".into(),
+        1 | 2 if addr.len() > 53 => {
+            if row == 1 {
+                "Address too long".into()
+            } else {
+                String::new()
+            }
+        }
+        1 | 2 => format!("{addr}{cursor}")
+            .chars()
+            .skip((row as usize - 1) * 27)
+            .take(27)
+            .collect(),
+        3 => format!("ROOM CODE     {} / 16", code.len()),
+        4 if code.len() > 16 => "Code too long".into(),
+        4 => {
+            let mut out = String::new();
+            for (n, c) in code.chars().enumerate() {
+                if n > 0 && n % 4 == 0 {
+                    out.push_str("  ");
+                }
+                out.push(c);
+            }
+            if parts.is_some() && code.len() < 16 {
+                out.push('_');
+            }
+            out
+        }
+        _ => String::new(),
+    }
+}
+
+#[test]
+fn join_address_and_grouped_code_remain_legible_for_ipv6() {
+    let addr = "[2001:db8:1111:2222:3333:4444:5555:6666]:38130";
+    let raw = format!("{addr}#23456789abcdefgh");
+    assert_eq!(join_row(&raw, 1) + &join_row(&raw, 2), addr);
+    assert_eq!(join_row(&raw, 4), "2345  6789  abcd  efgh");
+    assert_eq!(join_row("127.0.0.1/2345", 4), "2345_");
+    assert_eq!(join_row("127.", 1), "127._");
+    assert_eq!(join_row("127.0.0.1/23456789abcdefghj", 4), "Code too long");
 }
 
 fn wrap(text: &str, limit: usize) -> String {

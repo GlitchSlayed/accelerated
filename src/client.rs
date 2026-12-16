@@ -31,6 +31,9 @@ pub(crate) mod geo;
 pub(crate) mod horizon;
 #[path = "hud.rs"]
 pub(crate) mod hud;
+#[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
+#[path = "invites.rs"]
+pub(crate) mod invites;
 #[path = "kinetics.rs"]
 pub(crate) mod kinetics;
 #[path = "port.rs"]

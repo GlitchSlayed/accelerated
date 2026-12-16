@@ -31,7 +31,7 @@ jobs:
       - name: Install native dependencies
         run: |
           sudo apt-get update -qq
-          sudo apt-get install --no-install-recommends -y libwayland-dev libxkbcommon-dev libx11-dev libasound2-dev libudev-dev
+          sudo apt-get install --no-install-recommends -y libwayland-dev libxkbcommon-dev libx11-dev libasound2-dev libudev-dev xvfb xauth
       - name: Install Rust
         run: rustup toolchain install stable --profile minimal --component rustfmt,clippy
       - run: cargo +stable fmt --all -- --check
@@ -41,4 +41,10 @@ jobs:
           git diff --exit-code -- Cargo.lock
       - run: cargo +stable clippy --locked --all-targets -- -D warnings
       - run: cargo +stable test --locked
+      - name: Exercise a synthetic room invite on an isolated display
+        env:
+          ACCELERATED_ISOLATED_X11: "yes"
+        run: |
+          unset WAYLAND_DISPLAY
+          xvfb-run -a -s '-screen 0 800x600x24 -nolisten tcp' cargo +stable test --locked --bin accelerated isolated_synthetic_clipboard_roundtrip -- --ignored
       - run: cargo +stable build --locked

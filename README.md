@@ -105,8 +105,8 @@ Watch the shoulders, hips and boots of the runners beside you. The ten nearest o
 
 ## Play together
 
-1. **Host:** choose **Host a room**, select a competitive playlist and confirm. Share the invite shown in the waiting room privately. It contains your address and a random code.
-2. **Friends:** choose **Join a room** and type that invite. Confirm with Enter. The roster fills as players connect.
+1. **Host:** choose **Host a room**, select a competitive playlist and confirm. Press **Ctrl+C** (**Cmd+C** on Mac) in the waiting room or pause screen to copy the invite. Share it privately: it contains your address and a random code.
+2. **Friends:** choose **Join a room** and press **Ctrl+V** (**Cmd+V** on Mac), or type the invite. Confirm with Enter. A paste fills the field but never connects by itself.
 3. **Host:** press Enter to launch. Bots fill open seats and take over for players who leave. The online game continues when someone pauses. Escape → M leaves the room; closing the host ends it.
 
 The default port is **38130/UDP**. Use a LAN or a trusted private network. If the host has several network adapters, substitute the address reachable by your friends and keep the same port and code. There is no matchmaking, automatic NAT traversal or global relay. Room packets are authenticated, not encrypted.

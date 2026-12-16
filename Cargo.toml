@@ -19,6 +19,7 @@ handheld = ["desktop", "bevy/android-native-activity"]
 # WebGPU preview: offline playlists, never a native UDP client.
 browser = ["desktop", "bevy/webgpu", "dep:web-sys"]
 desktop = [
+    "dep:arboard",
     "bevy/bevy_asset",
     "bevy/bevy_audio",
     "bevy/wav",
@@ -75,3 +76,8 @@ web-sys = { version = "0.3.81", features = ["Window", "Storage", "Document", "El
 # Select an Android entry point even when checking the shared rules without the renderer.
 [target.'cfg(target_os = "android")'.dependencies]
 android-activity = { version = "0.6", features = ["native-activity"] }
+
+# Explicit text-only invite actions on native desktops. No clipboard permission
+# or dependency in web, Android, iOS and dedicated headless server binaries.
+[target.'cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))'.dependencies]
+arboard = { version = "=3.7.0", default-features = false, features = ["wayland-data-control"], optional = true }

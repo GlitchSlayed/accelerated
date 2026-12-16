@@ -36,7 +36,7 @@ Options:
   --mode break|relay|slip|circuit|convoy|free          Free Run is solo only
   --bind IP:PORT                         Default 0.0.0.0:38130 for --host and --server
   --seconds N                            Limit --bot or --simulate duration
-  --view play|crossing|breach|critical|recovery|arena|sky|kit|frame|pulse|swing|cadence|cadence-wide|stride|stride-sequence|motor|motor-sequence|portrait|lineup|menu|wardrobe|nocturne             Set the capture view
+  --view play|crossing|breach|critical|recovery|arena|sky|kit|frame|pulse|swing|cadence|cadence-wide|stride|stride-sequence|motor|motor-sequence|portrait|lineup|menu|join|wardrobe|nocturne             Set the capture view
   --frame N                              Show ride 1 through 10 in a Freight Relay capture
   --tick N                               Advance a capture to simulation tick N";
 impl Options {
@@ -166,6 +166,7 @@ impl Options {
                             | "portrait"
                             | "lineup"
                             | "menu"
+                            | "join"
                             | "wardrobe"
                             | "nocturne"
                             | "field-nocturne"
@@ -179,6 +180,9 @@ impl Options {
                 }
                 _ => return Err(format!("Unknown option {a}; see --help.")),
             }
+        }
+        if opt.view == "join" && (opt.capture.is_none() || opt.touch) {
+            return Err("Join view requires a desktop --capture.".into());
         }
         if matches!(opt.view.as_str(), "stride" | "stride-sequence") && opt.capture.is_none() {
             return Err("Stride studies require --capture.".into());
