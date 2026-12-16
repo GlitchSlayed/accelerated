@@ -26,22 +26,28 @@ fn light(dir: Vec3) -> Vec3 {
     }
     let elev = dir.y;
     let haze = (-elev * 3.1).exp();
-    let sky = v(0.016, 0.042, 0.115).lerp(v(0.21, 0.372, 0.485), haze);
-    let sun = v(-0.34, 0.275, -1.).normalize();
+    let sky = v(0.016, 0.042, 0.115).lerp(v(0.284, 0.417, 0.516), haze);
+    let sun = v(-0.315, 0.332, -1.).normalize();
     let flare = dir.dot(sun).max(0.);
-    let mut tint = sky + v(0.884, 0.297, 0.123) * (flare.powi(6) * 0.5 + flare.powi(87) * 0.35);
+    let mut tint = sky + v(0.89, 0.405, 0.152) * (flare.powi(6) * 0.5 + flare.powi(87) * 0.35);
     let d = dir.x / (0.21 + elev);
     let u = dir.z / (0.21 + elev);
     let mut fog = 0.;
     for (frequency, amplitude) in [(2.8, 0.49), (6.5, 0.27), (14., 0.158), (26., 0.079)] {
         fog += waves(d * frequency + 2., u * frequency * 0.46) * amplitude;
     }
-    let strength = ((fog - 0.34) * 2.).clamp(0., 1.) * haze.sqrt();
+    // Broken steam banks above the causeway. Several frequencies eat into
+    // the edge of the high layer rather than drawing a single opaque cloud.
+    let fringe = waves(d * 43.2, u * 22.1) * 0.115 + waves(d * 81., u * 37.) * 0.048;
+    let density = ((fog + fringe - 0.498) * 4.25).clamp(0., 1.);
+    let strength = density * (0.4 + 0.56 * haze.sqrt());
     tint = tint.lerp(
         v(0.13, 0.18, 0.253) + v(0.72, 0.37, 0.29) * flare.powi(15),
         strength,
     );
-    let moon = v(-0.55, 0.445, -1.).normalize();
+    let edge = (1. - (density - 0.55).abs() * 1.85).max(0.);
+    tint += v(0.93, 0.48, 0.21) * edge * flare.powi(24) * 0.24;
+    let moon = v(-0.524, 0.497, -1.).normalize();
     let delta = dir - moon;
     let rim = delta.length() / 0.194;
     if rim < 1. {
@@ -63,8 +69,8 @@ fn light(dir: Vec3) -> Vec3 {
 /// Direction-based colors avoid texture seams as the player spins. The dome
 /// follows the camera, unlike the distant structural ring.
 pub fn atmosphere() -> Mesh {
-    const WIDTH: u32 = 552;
-    const HEIGHT: u32 = 232;
+    const WIDTH: u32 = 736;
+    const HEIGHT: u32 = 292;
     let mut xyz = Vec::new();
     let mut colors = Vec::new();
     let mut normals = Vec::new();
@@ -471,5 +477,208 @@ pub fn support(m: &mut Model, t: accelerated::arena::Tile) {
             Vec3::ONE,
         );
         m.bar(at(-0.57, -0.77, 0.07), at(-0.11, -0.77, 0.07), 0.034, c);
+    }
+}
+
+/// A defunct tidal lock sits outside each end wall. The tall casts carry an
+/// interrupted deck above the middle sightline. No decorative object crosses
+/// a grapple lane or occupies a tile when a playable wall opens up.
+pub fn floodwall(sky: &mut Model) {
+    const CAST: u32 = 0x8a8980;
+    const TARMAC: u32 = 0x343b3e;
+    const ENAMEL: u32 = 0xb4542b;
+    const TRIM: u32 = 0xc4b087;
+    const SEAL: u32 = 0x15202a;
+    for end in [-1., 1.] {
+        let mut lock = Model::default();
+        for f in [-1., 1.] {
+            let p = |x: f32, y: f32, z: f32| v(f * x, y, z);
+            let tall = if f > 0. { 21. } else { 12.6 };
+            // Deep reveals and splayed supports for a nearby transfer tower.
+            lock.hull(
+                p(19.6, 2., -44.),
+                v(10., 18., 12.),
+                0.3,
+                0.87,
+                p(-2.1, 0., 0.6),
+                0x535b60,
+            );
+            lock.hull(
+                p(18.4, tall * 0.5 - 2., -40.),
+                v(6.35, tall + 4., 7.5),
+                0.22,
+                0.76,
+                p(-4., 0., -2.6),
+                CAST,
+            );
+            lock.hull(
+                p(11.7, 1.25, -37.2),
+                v(4.5, 20., 5.),
+                0.35,
+                0.67,
+                p(6.1, 0., -1.),
+                CAST,
+            );
+            lock.hull(
+                p(10.8, 1.56, -35.7),
+                v(1.51, 19.5, 1.53),
+                0.17,
+                1.,
+                p(6.1, 0., -1.),
+                TARMAC,
+            );
+            lock.hull(
+                p(12.45, 1.6, -35.41),
+                v(1.08, 19.8, 1.72),
+                0.2,
+                1.,
+                p(6.2, 0., -1.),
+                TRIM,
+            );
+            lock.panel(p(16.85, 11.25, -38.), v(12.31, 2.09, 7.1), TARMAC);
+            lock.panel(p(16.85, 12.42, -38.), v(13.03, 0.46, 7.57), CAST);
+            lock.panel(p(16.85, 11.36, -34.41), v(11.8, 1.06, 0.29), SEAL);
+            lock.panel(p(16.85, 11.86, -34.22), v(11.96, 0.13, 0.18), ENAMEL);
+            for j in 0..12 {
+                let x = 11.68 + j as f32 * 0.93;
+                lock.panel(p(x, 11.27, -34.26), v(0.09, 1., 0.32), TARMAC);
+                if j % 4 != 3 {
+                    lock.beam(
+                        p(x + 0.15, 11.52, -34.16),
+                        p(x + 0.73, 11.52, -34.16),
+                        0.073,
+                        0.09,
+                        0xffbd6b,
+                        4.7,
+                    );
+                }
+            }
+            for j in 0..3 {
+                let x = 15.2 + j as f32 * 1.22;
+                lock.panel(p(x, tall * 0.5 + 1., -36.7), v(0.87, tall - 1., 0.75), SEAL);
+                lock.panel(
+                    p(x, tall * 0.5 + 1.2, -36.25),
+                    v(0.39, tall - 1., 0.42),
+                    if j == 2 { ENAMEL } else { TARMAC },
+                );
+            }
+            lock.hull(
+                p(16.6, tall + 0.51, -40.),
+                v(6.35, 1.48, 8.52),
+                0.11,
+                1.02,
+                Vec3::ZERO,
+                TARMAC,
+            );
+            lock.panel(p(16.6, tall + 1.32, -40.), v(6.69, 0.308, 8.67), TRIM);
+            for i in 0..4 {
+                let x = 14.62 + i as f32 * 1.47;
+                lock.panel(p(x, tall + 1.9, -36.1), v(0.065, 0.99, 0.067), SEAL);
+            }
+            for h in [tall + 1.92, tall + 2.4] {
+                lock.bar(p(14.6, h, -36.1), p(19.04, h, -36.1), 0.071, SEAL);
+            }
+            if f > 0. {
+                lock.panel(p(12.2, 16.6, -38.3), v(4.63, 9.4, 4.47), CAST);
+                lock.panel(p(10.03, 16.6, -37.89), v(0.58, 9.4, 4.91), TARMAC);
+                lock.panel(p(12.4, 16.87, -35.99), v(3.87, 6.93, 0.2), ENAMEL);
+                for j in 0..2 {
+                    digit(
+                        &mut lock,
+                        p(11.49 + j as f32 * 1.72, 17.3, -35.85),
+                        j + 1,
+                        1.23,
+                        0xd1c8ad,
+                    );
+                }
+                lock.bar(
+                    p(14.16, tall, -38.),
+                    p(14.16, tall + 6.47, -38.),
+                    0.143,
+                    SEAL,
+                );
+                lock.glow(
+                    p(14.16, tall + 6.47, -38.),
+                    p(14.16, tall + 6.71, -38.),
+                    0.17,
+                    EMBER,
+                );
+            }
+            // Outboard sun-breakers and recessed crane-bay windows.
+            for k in 0..4 {
+                let z = -26. + k as f32 * 7.43;
+                let ht = 15. + grain(k, 3) * 6.;
+                lock.hull(
+                    p(24.5, ht * 0.5 - 2.1, z),
+                    v(6.4, ht + 4.2, 7.32),
+                    0.12,
+                    0.85,
+                    p(3.7, 0., 0.),
+                    0x646d6c,
+                );
+                lock.panel(p(21.84, 11.6, z), v(1.72, 2.73, 7.41), SEAL);
+                lock.panel(p(21.22, 13.32, z), v(2.81, 0.49, 7.46), CAST);
+                lock.panel(p(21.25, 10.3, z), v(2.52, 0.39, 7.49), TARMAC);
+                lock.hull(
+                    p(20.86, 6., z + 3.48),
+                    v(3.82, 16., 1.05),
+                    0.2,
+                    0.6,
+                    p(3.79, 0., 0.),
+                    CAST,
+                );
+                for j in 0..6 {
+                    let x = z - 3.2 + j as f32 * 1.19;
+                    lock.bar(p(20.93, 10.45, x), p(20.93, 13.26, x), 0.14, 0x555a57);
+                    lock.beam(
+                        p(20.94, 12.56, x),
+                        p(20.94, 12.56, x + 0.79),
+                        0.1,
+                        0.09,
+                        0xffbe73,
+                        2.9,
+                    );
+                }
+            }
+            let deck = |x: f32| p(x, 9.14, -38.);
+            lock.beam(deck(4.26), deck(13.9), 1.78, 0.74, CAST, 1.);
+            for j in 0..8 {
+                let x = 4.3 + j as f32 * 1.24;
+                lock.bar(p(x, 9.42, -37.21), p(x, 10.63, -37.21), 0.07, TARMAC);
+            }
+            lock.bar(p(4.3, 10.62, -37.21), p(13.1, 10.62, -37.21), 0.08, TARMAC);
+            lock.bar(p(4.3, 10.16, -37.21), p(13.1, 10.16, -37.21), 0.06, TARMAC);
+            for j in 0..3 {
+                let x = 8.1 + j as f32 * 1.63;
+                lock.beam(
+                    p(x, 5.54, -38.),
+                    p(x - 2.73, 8.89, -38.),
+                    0.95,
+                    0.61,
+                    TARMAC,
+                    1.,
+                );
+            }
+        }
+        for n in 0..3 {
+            let point = |i: usize| {
+                let t = i as f32 / 30.;
+                let sag = (2. * t - 1.).powi(2);
+                v(
+                    -14.7 + 29.8 * t,
+                    12.3 + t * 3.5 - (1. - sag) * (5. - n as f32 * 0.74),
+                    -40. - n as f32 * 0.36,
+                )
+            };
+            for j in 0..30 {
+                lock.bar(point(j), point(j + 1), 0.057, SEAL);
+            }
+        }
+        sky.add(
+            lock,
+            Vec3::ZERO,
+            Quat::from_rotation_y(if end > 0. { 0. } else { PI }),
+            Vec3::ONE,
+        );
     }
 }

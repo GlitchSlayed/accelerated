@@ -35,11 +35,41 @@ pub struct Model {
 }
 impl Model {
     pub fn finish(self) -> Mesh {
+        self.surface(None)
+    }
+    pub fn formwork(self) -> Mesh {
+        self.cast_at(Vec3::ZERO)
+    }
+    pub fn cast_at(self, at: Vec3) -> Mesh {
+        self.surface(Some(at))
+    }
+    fn surface(self, origin: Option<Vec3>) -> Mesh {
+        // Project the major axis and derive its exact tangent and handedness.
+        // A flat triangle never shares a normal with the adjacent bevel.
+        let tangent = origin.is_some().then(|| {
+            self.nor
+                .iter()
+                .map(|&n| {
+                    let n = Vec3::from(n);
+                    let a = n.abs();
+                    let (axis, u, w) = if a.y > a.x.max(a.z) {
+                        (Vec3::Y, Vec3::X, Vec3::Z)
+                    } else if a.x > a.z {
+                        (Vec3::X, Vec3::Z, Vec3::Y)
+                    } else {
+                        (Vec3::Z, Vec3::X, Vec3::Y)
+                    };
+                    let t = (u - axis * (n.dot(u) / n.dot(axis))).normalize();
+                    t.extend(n.cross(t).dot(w).signum()).to_array()
+                })
+                .collect::<Vec<_>>()
+        });
         let uv: Vec<[f32; 2]> = self
             .pos
             .iter()
             .zip(&self.nor)
             .map(|(&[x, y, z], n)| {
+                let [x, y, z] = (v(x, y, z) + origin.unwrap_or_default()).to_array();
                 let n = Vec3::from(*n).abs();
                 if n.y > n.x.max(n.z) {
                     [x, z]
@@ -49,15 +79,26 @@ impl Model {
                     [x, y]
                 }
             })
+            .map(|[u, w]| {
+                if origin.is_some() {
+                    [u / 2.75, w / 2.75]
+                } else {
+                    [u, w]
+                }
+            })
             .collect();
-        Mesh::new(
+        let mut mesh = Mesh::new(
             PrimitiveTopology::TriangleList,
             RenderAssetUsages::RENDER_WORLD,
         )
         .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, self.pos)
         .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, self.nor)
         .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, self.col)
-        .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uv)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uv);
+        if let Some(t) = tangent {
+            mesh.insert_attribute(Mesh::ATTRIBUTE_TANGENT, t);
+        }
+        mesh
     }
     pub fn add(&mut self, other: Model, at: Vec3, rot: Quat, scale: Vec3) {
         self.pos.extend(
@@ -378,6 +419,31 @@ mod tests {
                 "{}: {high} near triangles, {low} far triangles; crown at {crown:.3} m",
                 kit.selected(0).name
             );
+        }
+    }
+}
+
+#[cfg(test)]
+mod material_tests {
+    use super::*;
+    use bevy::mesh::VertexAttributeValues;
+    #[test]
+    fn station_tangents_stay_orthonormal_on_bevels_and_sloped_steel() {
+        let mesh = crate::art::sky().formwork();
+        let Some(VertexAttributeValues::Float32x3(ns)) = mesh.attribute(Mesh::ATTRIBUTE_NORMAL)
+        else {
+            panic!("missing normals")
+        };
+        let Some(VertexAttributeValues::Float32x4(ts)) = mesh.attribute(Mesh::ATTRIBUTE_TANGENT)
+        else {
+            panic!("missing tangents")
+        };
+        assert!(!ts.is_empty());
+        for (n, t) in ns.iter().zip(ts) {
+            let tangent = Vec4::from(*t);
+            assert!((tangent.truncate().length() - 1.).abs() < 0.001);
+            assert_eq!(tangent.w.abs(), 1.);
+            assert!(tangent.truncate().dot(Vec3::from(*n)).abs() < 0.001);
         }
     }
 }

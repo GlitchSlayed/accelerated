@@ -223,6 +223,8 @@ pub fn glove(s: f32, side: usize, kit: Suit) -> Model {
             [0.23, 0.089, 0.091, 0.017],
             [0.345, 0.096, 0.103, 0.031],
             [0.48, 0.083, 0.094, 0.043],
+            [0.59, 0.081, 0.093, 0.122],
+            [0.68, 0.075, 0.088, 0.26],
         ],
         0.76,
         0x223037,
@@ -305,17 +307,52 @@ pub fn glove(s: f32, side: usize, kit: Suit) -> Model {
         p(-0.034, 0., 0.),
         0x454c47,
     );
+    // Narrow knuckle leaves and separate hinge ridges read above the
+    // illuminated wrist strip at the very edge of the camera.
     for i in 0..4 {
         let t = i as f32;
         let y = 0.052 - t * 0.034;
         let knuckle = p(0.052, y, -0.028 + t * 0.004);
-        let mid = p(0.02, y + 0.004, -0.076 + t * 0.004);
-        let tip = p(-0.043, y - 0.002, -0.061 + t * 0.004);
+        let curl = if s < 0. {
+            [0.082, 0.091, 0.055, 0.036][i]
+        } else {
+            0.
+        };
+        let mid = p(
+            0.02 + curl * 0.23,
+            y + 0.004,
+            -0.076 + t * 0.004 - curl * 0.27,
+        );
+        let tip = p(
+            -0.043 + curl * 0.64,
+            y - 0.002 + t * curl * 0.14,
+            -0.061 + t * 0.004 - curl,
+        );
+        m.orb(knuckle, 0.018, 7, 0x3b484c, 1.);
+        m.beam(
+            knuckle + p(0.019, 0., 0.),
+            mid + p(0.015, 0., 0.),
+            0.027,
+            0.012,
+            0x59615f,
+            1.,
+        );
+        m.beam(
+            p(0.069, y, 0.032),
+            knuckle + p(0.017, 0., 0.),
+            0.019,
+            0.017,
+            0x2c3536,
+            1.,
+        );
         m.contour(knuckle, v(0.046, 0.033, 0.051), 0x3c4446);
         m.beam(knuckle, mid, 0.037, 0.028, SLATE, 1.);
         m.contour(mid, v(0.032, 0.031, 0.045), trim(kit));
         m.beam(mid, tip, 0.034, 0.029, 0x333933, 1.);
-        m.bar(tip, p(-0.059, y, -0.021), 0.023, BLACK);
+        let end = tip + p(-0.016, 0., 0.04 - curl * 0.68);
+        m.bar(tip, end, 0.023, BLACK);
+        m.orb(end, 0.012, 6, BLACK, 1.);
+        m.orb(tip, 0.014, 6, 0x45545b, 1.);
         let seam = knuckle + p(0.018, 0.006, 0.);
         m.bar(seam, seam + p(0.002, -0.004, 0.023), 0.003, SILVER);
     }
@@ -337,6 +374,42 @@ pub fn glove(s: f32, side: usize, kit: Suit) -> Model {
         0x333e36,
         1.,
     );
+    let case = p(-0.026, 0.041, 0.168);
+    m.plate(
+        &[
+            case + p(-0.034, 0., -0.041),
+            case + p(0.028, 0., -0.043),
+            case + p(0.034, -0.036, 0.052),
+            case + p(-0.025, -0.033, 0.055),
+        ],
+        -Vec3::Y * 0.024,
+        0x48565a,
+    );
+    for i in 0..4 {
+        let d = i as f32 * 0.018;
+        m.beam(
+            p(-0.047, 0.061 - d * 0.28, 0.137 + d),
+            p(-0.013, 0.056 - d * 0.28, 0.142 + d),
+            0.009,
+            0.005,
+            if i == 0 { GOLD } else { glow },
+            1.7,
+        );
+    }
+    for i in 0..2 {
+        let n = 0.18 + i as f32 * 0.126;
+        m.arc(
+            v(0., -0.31 * n, n),
+            v(0., -0.29, 1.),
+            0.089 + (n - 0.18) * 0.11,
+            0.009,
+            0.018,
+            [0., TAU],
+            28,
+            0x131c25,
+            1.,
+        );
+    }
     match kit.get(4) {
         1 => m.ring(
             v(0., -0.048, 0.173),
@@ -670,6 +743,7 @@ pub fn relay() -> Model {
 pub fn sky() -> Model {
     let mut sky = Model::default();
     crate::viaduct::skyline(&mut sky);
+    crate::viaduct::floodwall(&mut sky);
     sky
 }
 

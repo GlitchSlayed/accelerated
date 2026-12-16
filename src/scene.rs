@@ -53,12 +53,16 @@ pub fn setup(
     mut images: ResMut<Assets<Image>>,
     s: Res<Session>,
 ) {
-    let metal = images.add(crate::finish::patina(false));
+    let metal = images.add(crate::finish::brushed());
     commands.insert_resource(SuitPatina(metal.clone()));
+    let [albedo, normal, rough] = crate::finish::formwork().map(|i| images.add(i));
     let cast = materials.add(StandardMaterial {
-        base_color_texture: Some(images.add(crate::finish::patina(true))),
-        perceptual_roughness: 0.89,
-        metallic: 0.08,
+        base_color_texture: Some(albedo),
+        normal_map_texture: Some(normal),
+        metallic_roughness_texture: Some(rough.clone()),
+        occlusion_texture: Some(rough),
+        perceptual_roughness: 1.,
+        metallic: 0.,
         ..default()
     });
     let shell = materials.add(StandardMaterial {
@@ -122,11 +126,7 @@ pub fn setup(
     let mut camera = Camera::default();
     let mut still = Still::default();
     if s.capture.is_some() {
-        let (w, h) = if s.view.studio() {
-            (1920, 1080)
-        } else {
-            (1280, 720)
-        };
+        let (w, h) = s.capture_size();
         let image = Image::new_target_texture(w, h, TextureFormat::bevy_default());
         let h = images.add(image);
         camera.target = RenderTarget::Image(h.clone().into());
@@ -139,10 +139,10 @@ pub fn setup(
         IsDefaultUiCamera,
         camera,
         DistanceFog {
-            color: Color::srgba(0.36, 0.458, 0.536, 0.39),
+            color: Color::srgba(0.39, 0.484, 0.562, 0.29),
             falloff: FogFalloff::Linear {
-                start: 13.,
-                end: 83.,
+                start: 21.,
+                end: 112.,
             },
             ..default()
         },
@@ -167,8 +167,8 @@ pub fn setup(
     ));
     commands.spawn((
         Part::Sky,
-        Mesh3d(meshes.add(art::sky().finish())),
-        MeshMaterial3d(unlit.clone()),
+        Mesh3d(meshes.add(art::sky().formwork())),
+        MeshMaterial3d(cast.clone()),
         NotShadowCaster,
     ));
     for side in 0..2 {
@@ -200,7 +200,11 @@ pub fn setup(
     };
     spawn(Part::Bay, meshes.add(crate::foundry::bay().finish()), true);
     for (i, tile) in accelerated::arena::Arena::new().tiles.iter().enumerate() {
-        spawn(Part::Tile(i), meshes.add(art::tile(*tile).finish()), true);
+        spawn(
+            Part::Tile(i),
+            meshes.add(art::tile(*tile).cast_at(tile.at)),
+            true,
+        );
     }
     let cable = meshes.add(art::trail().finish());
     let core = meshes.add(art::core().finish());
@@ -406,7 +410,14 @@ pub fn sync(
     let poses: [Option<Transform>; ATHLETES] = std::array::from_fn(|i| pose(&g, &s, i));
     let swing = (me.swing / std::f32::consts::FRAC_1_PI).clamp(0., 1.0);
     let swing = (swing * std::f32::consts::PI).sin();
-    let grip = |sign: f32| {
+    let grip = |sign: f32, attachment: bool| {
+        // The opposite arm is a counterweight, not a second copy of the
+        // swinging instrument. Keep the elbow below the field of view.
+        let swing = if sign < 0. || me.rig.emitter() {
+            0.
+        } else {
+            swing
+        };
         let reach = if sign < 0. && me.hook.is_some() {
             0.23
         } else {
@@ -429,8 +440,9 @@ pub fn sync(
         };
         let mut p = v(x + sway, y + sway * 0.7, -0.786 - reach - swing * 0.19);
         if sign < 0. && !carrying && me.hook.is_none() {
-            p.y -= 0.028;
-            p.x += 0.029;
+            p.y += 0.015;
+            p.x += 0.028;
+            p.z -= 0.036;
         }
         if me.rig.emitter() && !carrying && sign > 0. {
             let kick = me.rhythm.flash as f32 / 9.;
@@ -451,8 +463,12 @@ pub fn sync(
         let q = Quat::from_euler(
             EulerRot::YXZ,
             0.13 * sign,
-            -0.31 - swing * 0.88,
-            -0.36 * sign + swing * 1.04,
+            if attachment {
+                -0.31 - swing * 0.88
+            } else {
+                -0.17 + swing * 0.23
+            },
+            -0.36 * sign + swing * if attachment { 1.04 } else { 0.24 },
         );
         s.camera
             * Transform::from_translation(p * 0.33)
@@ -571,7 +587,7 @@ pub fn sync(
                 .filter(|_| g.active(i) && !s.lobby())
                 .map(|hook| {
                     let origin = if i == local && hands {
-                        grip(-1.).translation
+                        grip(-1., false).translation
                     } else {
                         g.runners[i].mid()
                     };
@@ -612,9 +628,9 @@ pub fn sync(
                 Transform::from_translation(flat(g.relay(sign)) + Vec3::Y * 0.06)
                     .with_rotation(Quat::from_rotation_y(t * 0.71))
             }),
-            Part::Hand(sign) => hands.then(|| grip(sign)),
+            Part::Hand(sign) => hands.then(|| grip(sign, false)),
             Part::Equipped(rig, side) => {
-                (hands && me.rig == rig && !carrying && side == team(local)).then(|| grip(1.))
+                (hands && me.rig == rig && !carrying && side == team(local)).then(|| grip(1., true))
             }
             Part::Carried => (hands && carrying).then(|| {
                 s.camera
@@ -657,7 +673,7 @@ pub fn refresh_kit(
         for (i, slot) in known.iter().enumerate() {
             let d = eye.distance_squared(g.runners[i].p);
             let was_close = slot.is_some_and(|(_, high)| high);
-            let limit = if was_close { 16.0 } else { 12.0 };
+            let limit = if was_close { 26.0 } else { 21.0 };
             if i != s.local && d < limit * limit && g.active(i) {
                 selected.push((i, d * if was_close { 0.77 } else { 1. }));
             }

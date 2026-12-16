@@ -380,7 +380,7 @@ pub fn setup(mut c: Commands, mut images: ResMut<Assets<Image>>) {
     label(&mut c, Play, Clock, [640., 643.], 18., white, "", true);
     label(&mut c, Play, Objective, [640., 605.], 15., white, "", true);
     label(&mut c, Play, Direction, [640., 129.], 14., white, "", true);
-    label(&mut c, Play, Banner, [640., 434.], 17., ice, "", true);
+    label(&mut c, Play, Banner, [640., 501.], 17., ice, "", true);
     glass(&mut c, &mut images, Static, [35., 592.], visor::kinetic());
     for i in 0..24 {
         glass(
@@ -498,7 +498,10 @@ pub fn sync(
         .iter()
         .next()
         .map(|w| Vec2::new(w.width(), w.height()))
-        .unwrap_or(Vec2::new(1280., 720.));
+        .unwrap_or_else(|| {
+            let (w, h) = s.capture_size();
+            Vec2::new(w as f32, h as f32)
+        });
     let factor = (size.x / 1280.).min(size.y / 720.).max(0.25);
     if scale.0 != factor {
         scale.0 = factor;
@@ -911,6 +914,9 @@ Settings apply for this session."
                     x += (focal * d.x / (-d.z).max(0.3)).clamp(-527., 527.);
                     y = (pad.y + 288. - focal * d.y / (-d.z).max(0.3))
                         .clamp(pad.y + 149., pad.y + 537.);
+                    if (x - h.x - pad.x).abs() < 61. && (y - pad.y - 355.).abs() < 34. {
+                        y = pad.y + 319.;
+                    }
                 }
                 col = if attacking { accent(side) } else { GOLD };
                 Some(format!("{}  {:.0}m", bearing, d.length()))

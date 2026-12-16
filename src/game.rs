@@ -109,6 +109,13 @@ impl Session {
             held: Input::default(),
         }
     }
+    pub fn capture_size(&self) -> (u32, u32) {
+        if self.lobby() {
+            (1280, 720)
+        } else {
+            (1920, 1080)
+        }
+    }
     pub fn online(&self) -> bool {
         self.client.is_some()
     }

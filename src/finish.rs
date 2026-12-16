@@ -50,9 +50,9 @@ pub fn tool(m: &mut Model, side: usize, rig: Rig) {
     }
 }
 
-/// Tileable value noise with steel grain, aggregate pits and broad water stains.
+/// Tileable value noise with machining grain, oxidized pits and handling marks.
 /// Albedo only. The generated texture is shared by every panel of the same type.
-pub fn patina(concrete: bool) -> Image {
+pub fn brushed() -> Image {
     use bevy::{
         asset::RenderAssetUsages,
         image::{ImageAddressMode, ImageFilterMode, ImageSampler, ImageSamplerDescriptor},
@@ -80,19 +80,19 @@ pub fn patina(concrete: bool) -> Image {
                 l * (1. - q) + r * q
             };
             let fleck = sample(x, y);
-            let n = if concrete {
-                212. + 20. * (fleck - 0.5)
-                    + 31. * (noise(16) - 0.5)
-                    + 38. * (noise(128) - 0.5)
-                    + 18. * (noise(4) - 0.5)
-                    + 19. * (sample(x / 4, y / 194) - 0.5)
-                    - if fleck < 0.036 { 58. } else { 0. }
-            } else {
-                220. + 32. * (fleck - 0.5)
-                    + 27. * (noise(32) - 0.5)
-                    + 18. * (noise(5) - 0.5)
-                    + 13. * (sample(x / 46, y) - 0.5)
-                    - if fleck < 0.027 { 68. } else { 0. }
+            let n = {
+                let abrasion = sample(x / 94, y);
+                let worn = if abrasion > 0.968 && noise(16) > 0.5 {
+                    38.
+                } else {
+                    0.
+                };
+                213. + worn
+                    + 33. * (fleck - 0.5)
+                    + 33. * (noise(32) - 0.5)
+                    + 12. * (noise(4) - 0.5)
+                    + 24. * (sample(x / 64, y) - 0.5)
+                    - if fleck < 0.02 { 78. } else { 0. }
             } as u8;
             data.extend_from_slice(&[n, n, n, 255]);
         }
@@ -359,4 +359,165 @@ pub fn instrument(side: usize, rig: Rig) -> Model {
     }
     crate::foundry::instrumentation(&mut m, side, light);
     m
+}
+
+/// Formwork relief for the Floodwall district, with one packed occlusion,
+/// roughness and metalness texture. Boards, aggregate, tie sockets, runoff
+/// and mineral stains all come from one height field so their highlights
+/// stay registered as the camera crosses the court.
+pub fn formwork() -> [Image; 3] {
+    use bevy::{
+        asset::RenderAssetUsages,
+        image::{ImageAddressMode, ImageFilterMode, ImageSampler, ImageSamplerDescriptor},
+        render::render_resource::{Extent3d, TextureDimension, TextureFormat},
+    };
+    const N: usize = 512;
+    fn rough(x: usize, y: usize) -> f32 {
+        let mut p = (x as u32).wrapping_mul(0x7f4a7c15) ^ (y as u32).wrapping_mul(0xc1b52453);
+        p = (p ^ (p >> 16)).wrapping_mul(0x21f0aaad);
+        p = (p ^ (p >> 15)).wrapping_mul(0x735a2d97);
+        ((p ^ (p >> 15)) & 65535) as f32 / 65535.
+    }
+    let mut height = vec![0.; N * N];
+    let mut pigment = Vec::with_capacity(N * N * 4);
+    let mut orm = Vec::with_capacity(N * N * 4);
+    for y in 0..N {
+        for x in 0..N {
+            let noise = |w: usize, h: usize| {
+                let sample =
+                    |i: usize, j: usize| rough((i + x / w) % (N / w), (j + y / h) % (N / h));
+                let f = |t: f32| t * t * (3. - 2. * t);
+                let u = f((x % w) as f32 / w as f32);
+                let v = f((y % h) as f32 / h as f32);
+                (sample(0, 0) * (1. - u) + sample(1, 0) * u) * (1. - v)
+                    + (sample(0, 1) * (1. - u) + sample(1, 1) * u) * v
+                    - 0.5
+            };
+            let board = rough(x / 256, y / 32) - 0.5;
+            let grit = rough(x, y);
+            let fleck = noise(2, 2);
+            let streak = noise(4, 128) * 0.37 + noise(16, 256) * 0.63;
+            let mineral = noise(128, 128) * 0.6 + noise(32, 32) * 0.4;
+            let wet = (streak * 3.2 + mineral * 2.4 - 0.26).clamp(0., 1.);
+            let grain = noise(32, 2) * 0.62 + noise(64, 4) * 0.38;
+            let knot = ((x % 128) as f32 - 64.).hypot((y % 128) as f32 - 48.);
+            let hole = (4. - knot).clamp(0., 1.);
+            let halo = (7.2 - knot).clamp(0., 1.) - hole;
+            let line = if (y % 32 == 0 || x % 256 == 0) && grit > 0.09 {
+                1.
+            } else {
+                0.
+            };
+            let pit = if grit < 0.038 { 1. } else { 0. };
+            let tint = 211.
+                + board * 18.
+                + mineral * 83.
+                + grain * 23.
+                + streak * 29.
+                + fleck * 31.
+                + (grit - 0.5) * 24.
+                - line * 31.
+                - pit * 63.
+                - hole * 103.
+                - halo * 14.
+                - wet * 45.;
+            pigment.extend_from_slice(&[
+                (tint + 6. * wet) as u8,
+                tint as u8,
+                (tint - 8. * wet) as u8,
+                255,
+            ]);
+            height[y * N + x] = board * 0.1 + fleck * 0.21 + grit * 0.096 + grain * 0.053
+                - line * 0.18
+                - hole * 1.3
+                - pit * 0.31;
+            orm.extend_from_slice(&[
+                (252. - line * 32. - hole * 75. - pit * 44.) as u8,
+                (226. + 20. * fleck - 153. * wet) as u8,
+                0,
+                255,
+            ]);
+        }
+    }
+    let mut normal = Vec::with_capacity(N * N * 4);
+    let h = |x: usize, y: usize| height[(y % N) * N + x % N];
+    for y in 0..N {
+        for x in 0..N {
+            let n = v(
+                h(x + N - 1, y) - h(x + 1, y),
+                h(x, y + N - 1) - h(x, y + 1),
+                1.12,
+            )
+            .normalize()
+                * 127.
+                + Vec3::splat(127.5);
+            normal.extend_from_slice(&[n.x as u8, n.y as u8, n.z as u8, 255]);
+        }
+    }
+    fn mapped(mut data: Vec<u8>, format: TextureFormat) -> Image {
+        let mut d = N;
+        let mut start = 0;
+        let mut mips = 1;
+        while d > 1 {
+            let next = data.len();
+            for y in 0..d / 2 {
+                for x in 0..d / 2 {
+                    let offset = start + 4 * (2 * y * d + x * 2);
+                    for channel in 0..4 {
+                        let i = offset + channel;
+                        let sum = data[i] as u16
+                            + data[i + 4] as u16
+                            + data[i + 4 * d] as u16
+                            + data[i + 4 * d + 4] as u16;
+                        data.push(((sum + 2) / 4) as u8);
+                    }
+                }
+            }
+            d /= 2;
+            start = next;
+            mips += 1;
+        }
+        let mut img = Image::new_uninit(
+            Extent3d {
+                width: N as u32,
+                height: N as u32,
+                depth_or_array_layers: 1,
+            },
+            TextureDimension::D2,
+            format,
+            RenderAssetUsages::RENDER_WORLD,
+        );
+        img.texture_descriptor.mip_level_count = mips;
+        img.data = Some(data);
+        img.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor {
+            address_mode_u: ImageAddressMode::Repeat,
+            address_mode_v: ImageAddressMode::Repeat,
+            min_filter: ImageFilterMode::Linear,
+            mag_filter: ImageFilterMode::Linear,
+            mipmap_filter: ImageFilterMode::Linear,
+            anisotropy_clamp: 4,
+            ..default()
+        });
+        img
+    }
+    [
+        mapped(pigment, TextureFormat::Rgba8UnormSrgb),
+        mapped(normal, TextureFormat::Rgba8Unorm),
+        mapped(orm, TextureFormat::Rgba8Unorm),
+    ]
+}
+
+#[cfg(test)]
+mod surface_tests {
+    #[test]
+    fn all_cast_channels_supply_the_entire_mip_pyramid() {
+        let maps = super::formwork();
+        let bytes = (0..10)
+            .map(|mip| 4 * (512usize >> mip).pow(2))
+            .sum::<usize>();
+        for map in maps {
+            assert_eq!(map.texture_descriptor.mip_level_count, 10);
+            assert_eq!(map.data.unwrap().len(), bytes);
+        }
+    }
 }
