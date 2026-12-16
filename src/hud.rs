@@ -769,7 +769,9 @@ PAUSE               Resume or return to Dispatch"
 Port 38130 is optional."
                     .into()
             } else if waiting {
-                if g.teams.ravel() {
+                if g.teams.perihelion() {
+                    "Perihelion  /  arc, trench and port roads. Empty seats fill with bots.".into()
+                } else if g.teams.ravel() {
                     "Ravel  /  high banks and low cut.\nEmpty seats fill with bots at launch."
                         .into()
                 } else if g.teams.fusebox() {
@@ -814,6 +816,8 @@ Settings apply for this session."
                 if s.front.touch {
                     if s.front.teams.ravel() {
                         "RAVEL   /   OFFLINE"
+                    } else if s.front.teams.perihelion() {
+                        "PORT   /   OFFLINE"
                     } else if s.front.teams.fusebox() {
                         "FUSEBOX   /   OFFLINE"
                     } else {
@@ -833,6 +837,8 @@ Settings apply for this session."
                 {
                     if s.front.teams.ravel() {
                         "M / RB   RAVEL        LEFT/RIGHT  SIZE"
+                    } else if s.front.teams.perihelion() {
+                        "M / RB   PERIHELION   LEFT/RIGHT  SIZE"
                     } else if s.front.teams.fusebox() {
                         "M / RB   FUSEBOX      LEFT/RIGHT  SIZE"
                     } else {

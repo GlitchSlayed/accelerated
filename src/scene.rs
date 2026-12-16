@@ -30,14 +30,20 @@ pub struct PulseProfiles {
 pub struct Studio;
 #[derive(Component)]
 pub struct PilotCamera;
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Venue {
+    Floodwall,
+    Stadium,
+    Perihelion,
+}
 #[derive(Component, Clone, Copy)]
 pub enum Part {
     Tile(usize, Course),
-    Sky(bool),
+    Sky(Venue),
     Lamps,
     Echo(usize, usize),
     Board(usize, u8),
-    Dome(bool),
+    Dome(Venue),
     Bay,
     Goal(usize),
     Ribbon(usize, usize),
@@ -172,23 +178,27 @@ pub fn setup(
         },
         Transform::default(),
     ));
-    for stadium in [false, true] {
+    for site in [Venue::Floodwall, Venue::Stadium, Venue::Perihelion] {
         commands.spawn((
-            Part::Dome(stadium),
+            Part::Dome(site),
             Mesh3d(meshes.add(crate::viaduct::atmosphere())),
             MeshMaterial3d(skies.add(crate::horizon::Horizon {
-                mood: if stadium { Vec4::X } else { Vec4::ZERO },
+                mood: match site {
+                    Venue::Stadium => Vec4::X,
+                    Venue::Perihelion => Vec4::Y,
+                    Venue::Floodwall => Vec4::ZERO,
+                },
             })),
             NotShadowCaster,
         ));
         commands.spawn((
-            Part::Sky(stadium),
+            Part::Sky(site),
             Mesh3d(
                 meshes.add(
-                    if stadium {
-                        crate::stadium::bowl()
-                    } else {
-                        art::sky()
+                    match site {
+                        Venue::Stadium => crate::stadium::bowl(),
+                        Venue::Perihelion => crate::port::skyline(),
+                        Venue::Floodwall => art::sky(),
                     }
                     .formwork(),
                 ),
@@ -256,6 +266,17 @@ pub fn setup(
         spawn(
             Part::Tile(i, Course::Fusebox),
             meshes.add(crate::fusebox::tile(*tile).cast_at(tile.at)),
+            true,
+        );
+    }
+    for (i, tile) in accelerated::arena::Arena::perihelion()
+        .tiles
+        .iter()
+        .enumerate()
+    {
+        spawn(
+            Part::Tile(i, Course::Perihelion),
+            meshes.add(crate::port::tile(*tile).cast_at(tile.at)),
             true,
         );
     }
@@ -453,6 +474,11 @@ fn viewpoint(s: &mut Session, g: &Match, dt: f32) -> Transform {
         return Transform::from_translation(v(12.77, 18.4, 21.84) * g.field().scale())
             .looking_at(v(-1.64, 0.65, -2.12), Vec3::Y);
     }
+    if s.view == View::Arena && g.teams.perihelion() {
+        s.fov = 1.19;
+        return Transform::from_translation(v(7.4, 18.8, 27.2) * g.field().scale())
+            .looking_at(v(-2.2, 1., -2.3), Vec3::Y);
+    }
     if s.view == View::Arena && g.teams.ravel() {
         s.fov = 1.141;
         return Transform::from_translation(v(12., 23.15, 29.) * g.field().scale())
@@ -532,7 +558,7 @@ pub fn venue(
     mut lamps: Query<&mut DirectionalLight>,
     mut last: Local<Option<bool>>,
 ) {
-    let stadium = s.stadium || g.teams.ravel();
+    let stadium = (s.stadium || g.teams.ravel()) && !g.teams.perihelion();
     if *last == Some(stadium) {
         return;
     }
@@ -570,7 +596,14 @@ pub fn sync(
         time.delta_secs().min(0.08)
     };
     let studio = s.lobby() || s.view.studio();
-    let stadium = s.stadium || g.teams.ravel();
+    let stadium = (s.stadium || g.teams.ravel()) && !g.teams.perihelion();
+    let site = if g.teams.perihelion() {
+        Venue::Perihelion
+    } else if stadium {
+        Venue::Stadium
+    } else {
+        Venue::Floodwall
+    };
     for mut vis in &mut lights {
         let next = if studio {
             Visibility::Visible
@@ -627,7 +660,7 @@ pub fn sync(
                             .with_scale(v(radius, (1. - u) * 1.23, radius)),
                     )
                 }),
-            Part::Dome(which) => (!studio && which == stadium).then(|| {
+            Part::Dome(which) => (!studio && which == site).then(|| {
                 Transform::from_translation(s.camera.translation)
                     .with_scale(Vec3::splat(g.field().scale().max(1.)))
             }),
@@ -638,7 +671,7 @@ pub fn sync(
                 Transform::from_translation(flat(g.gate(1 - side))).with_scale(g.field().stretch()),
             ),
             Part::Lamps if studio || !stadium => None,
-            Part::Sky(which) if which != stadium => None,
+            Part::Sky(which) if which != site => None,
             Part::Board(i, n) => (stadium && !studio && g.score[i] == n)
                 .then(|| Transform::from_scale(Vec3::splat(g.field().scale().max(1.)))),
             Part::Lamps | Part::Sky(_) => Some(Transform::from_scale(Vec3::splat(
@@ -845,7 +878,7 @@ pub fn sync(
                     Transform::from_translation(b.p).with_scale(v(r, r * 0.55, r))
                 }),
             Part::Relay(sign) => (g.mode.relay() && !s.lobby()).then(|| {
-                Transform::from_translation(flat(g.relay(sign)) + Vec3::Y * 0.06)
+                Transform::from_translation(g.relay(sign) - Vec3::Y * 1.34)
                     .with_rotation(Quat::from_rotation_y(t * 0.71))
             }),
             Part::Palm(sign) => hands.then(|| s.camera * motion.palm(sign)),

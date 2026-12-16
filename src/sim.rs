@@ -492,7 +492,14 @@ impl Match {
         gate(side) * self.field().stretch()
     }
     pub fn relay(&self, x: f32) -> Vec3 {
-        relay_for(x) * self.field().stretch()
+        let mut p = relay_for(x) * self.field().stretch();
+        if let Some(id) = self.arena.dock(x) {
+            let t = self.arena.tiles[id];
+            if t.active() {
+                p.y += t.at.y + t.half.y;
+            }
+        }
+        p
     }
     pub fn marker(&self, local: usize) -> Vec3 {
         if let Some(i) = self.ball.holder
@@ -654,6 +661,72 @@ impl Match {
             let chance = r.p.distance_squared(self.ball.pos) < 42. && self.ball.holder.is_none();
             if !chance {
                 destination = shuttling;
+                if self.teams.perihelion() {
+                    // Distribute the wings across all three regions. Do not
+                    // stack the entire defence underneath the active pad.
+                    let band = (rank / 2) % 3;
+                    let trace = if support { attack(side) * 4.8 } else { 0. };
+                    let chute = match band {
+                        0 => 15.86,
+                        1 => 5.42,
+                        _ => 1.15,
+                    };
+                    if band != 2 || rank > 11 {
+                        destination.x = lane * (chute * k + phase.sin());
+                        destination.z = (stage * attack(side) + trace + 0.24 * self.ball.pos.z)
+                            .clamp(-23. * k, 23. * k);
+                    }
+                }
+            }
+        }
+        if self.teams.perihelion() && has {
+            let k = self.teams.scale();
+            let x = r.p.x / k;
+            let z = r.p.z / k;
+            let side_sign = if x >= 0. { 1. } else { -1. };
+            let v = |x: f32, z: f32| Vec3::new(x * k, 1.4, z * k);
+            let route =
+                if (rank + self.score[0] as usize + self.score[1] as usize).is_multiple_of(3) {
+                    0.
+                } else if (rank + self.score[0] as usize + self.score[1] as usize) % 3 == 1 {
+                    attack(side)
+                } else {
+                    -attack(side)
+                };
+            if self.ball.charged != Some(side) {
+                let below = r.p.y < 2.9;
+                if x.abs() < 7.18 {
+                    // A lateral transfer leads to the lower nose of a side
+                    // ramp. A charged escort returns over one of the bridges.
+                    let gate = if z.abs() > 4.0 {
+                        z.signum()
+                    } else if x.abs() < 1.6 {
+                        route
+                    } else {
+                        0.
+                    };
+                    if gate != 0. {
+                        if x * gate < 1.48 && (z - 11.4 * gate).abs() > 0.96 {
+                            destination = v(gate * 0.58, gate * 11.4);
+                        } else if x * gate < 6.96 {
+                            destination = v(gate * 9.55, gate * 11.4);
+                        }
+                    } else if x.abs() < 1.64 && z.abs() > 1.02 {
+                        destination = v(0., 0.);
+                    } else if z.abs() > 1.7 && below {
+                        destination = v(side_sign * 0.55, 0.);
+                    }
+                } else if below && destination.y > 5. && z.abs() < 7.57 {
+                    // Below a live deck: commit to leaving the undercroft
+                    // before climbing. The transverse route is not a wall.
+                    destination = v(side_sign * 5.65, z.signum() * 4.8);
+                }
+            } else if x.abs() > 7.15 && z * attack(side) < 14.8 {
+                // Run the outside shoulder of the elevated launch. Leave the
+                // flank only after the next set of trench ribs is behind us.
+                destination = v(side_sign * 13.71, attack(side) * 16.8);
+            } else if x.abs() > 3.25 && z * attack(side) < 11.8 && r.p.y < 3.95 {
+                destination = v(side_sign * 5.6, attack(side) * 13.35);
             }
         }
         if self.teams.ravel() {
@@ -721,7 +794,7 @@ impl Match {
             if to.length() > 2.8 {
                 to -= closing * lead;
             }
-        } else if has && dist < 6. && to.length() > 5. {
+        } else if has && dist < 6. && to.length() > 5. && !self.teams.perihelion() {
             to.x += phase.sin().signum() * to.length() * 0.34;
         }
         let drive = self.mode == Mode::Convoy;
@@ -748,7 +821,7 @@ impl Match {
             || (!r.grounded && r.can_air_jump && r.v.y < -1. && (obstacle || r.p.y < -0.25));
         // Mirror the launch cadence across the two lift shutters. The second
         // seat takes the other door instead of following the first runner.
-        let phase_slot = if self.teams.fusebox() || self.teams.ravel() {
+        let phase_slot = if self.teams.course() != crate::format::Course::Standard {
             rank
         } else {
             i
@@ -756,12 +829,16 @@ impl Match {
         let dash = r.dash_cd == 0.
             && to.length() > 7.
             && (has || (self.tick + 47 * phase_slot as u64) % 257 == 31);
-        let grapple = r.hook.is_some()
-            || (to.length() > 12.
-                && !r.grounded
-                && r.p.y < 3.
-                && r.hook_cd == 0.
-                && (self.tick + i as u64 * 9).is_multiple_of(97));
+        let transfer = self.teams.perihelion() && has && !drive && self.ball.charged == Some(side);
+        let jump =
+            jump || (transfer && r.grounded && dist < 7.8 && dist > 3.6 && r.v.length() > 7.);
+        let grapple = !transfer
+            && (r.hook.is_some()
+                || (to.length() > 12.
+                    && !r.grounded
+                    && r.p.y < 3.
+                    && r.hook_cd == 0.
+                    && (self.tick + i as u64 * 9).is_multiple_of(97)));
         if grapple && r.hook.is_none() {
             aim = (wish + Vec3::Y * 0.21).normalize_or_zero();
         }
@@ -778,6 +855,13 @@ impl Match {
         } else {
             dist < 32.
         };
+        // Wide port patrols need time to turn toward an approaching
+        // runner. They no longer react to a full 360 degrees every step.
+        let engaged = !self.teams.perihelion()
+            || drive
+            || (horizontal(rival).dot(horizontal(r.v)) > 0.08
+                && (self.tick + 43 * i as u64) % 91 < 43)
+            || (self.tick + 53 * i as u64) % 128 < 14;
         let tag = r.rig.emitter() && !has && in_arc && self.arena.clear(r.eye(), r.mid() + rival);
         if tag {
             aim = (r.mid() + rival - r.eye() + Vec3::Y * phase.sin() * 0.61).normalize_or_zero();
@@ -786,7 +870,7 @@ impl Match {
         if has
             && (!self.mode.relay() || self.ball.charged == Some(side))
             && self.teams.size() > 3
-            && (self.mode != Mode::Convoy || r.shield < 0.28)
+            && ((self.mode != Mode::Convoy && !self.teams.perihelion()) || r.shield < 0.28)
             && dist < 5.3
             && (self.tick + i as u64).is_multiple_of(7)
         {
@@ -826,8 +910,11 @@ impl Match {
             dash,
             strike: !has
                 && (tag
-                    || (dist < 3.5 && (!drive || in_arc))
-                    || (obstacle && r.v.length() < 2. && (!drive || r.ride.frame != 4))),
+                    || (dist < 3.5 && engaged && (!drive || in_arc))
+                    || (obstacle
+                        && !self.teams.perihelion()
+                        && r.v.length() < 2.
+                        && (!drive || r.ride.frame != 4))),
             ..Default::default()
         }
     }
@@ -899,7 +986,7 @@ impl Match {
         // With mirrored routes, simultaneous contact on the first circuit
         // often lands on exactly the same tick. Alternate first-seat priority
         // after every point, independently of which side scored.
-        let first = if self.teams.fusebox() || self.teams.ravel() {
+        let first = if self.teams.course() != crate::format::Course::Standard {
             (self.score[0] + self.score[1]) as usize % count
         } else {
             0

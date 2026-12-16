@@ -10,12 +10,14 @@ pub enum Course {
     Standard,
     Fusebox,
     Ravel,
+    Perihelion,
 }
 impl Course {
     pub fn allows(self, mode: crate::sim::Mode) -> bool {
         use crate::sim::Mode;
         match self {
             Self::Standard => true,
+            Self::Perihelion => matches!(mode, Mode::Relay | Mode::Convoy),
             Self::Fusebox => matches!(mode, Mode::Break | Mode::Circuit),
             Self::Ravel => matches!(mode, Mode::Break | Mode::Slipstream),
         }
@@ -37,16 +39,20 @@ impl Teams {
     pub fn on(self, course: Course) -> Option<Self> {
         let eligible = match course {
             Course::Standard => true,
+            Course::Perihelion => self.size() >= 32,
             Course::Fusebox => self.size() <= 2,
             Course::Ravel => (4..=8).contains(&self.size()),
         };
         eligible.then_some(Self(self.0, course))
     }
     pub fn alternate(self, mode: crate::sim::Mode) -> Option<Self> {
-        [Course::Fusebox, Course::Ravel]
+        [Course::Fusebox, Course::Ravel, Course::Perihelion]
             .into_iter()
             .filter(|c| c.allows(mode))
             .find_map(|c| self.on(c))
+    }
+    pub fn perihelion(self) -> bool {
+        self.1 == Course::Perihelion
     }
     pub fn ravel(self) -> bool {
         self.1 == Course::Ravel
@@ -104,6 +110,8 @@ impl Teams {
             return "Fusebox";
         } else if self.ravel() {
             return "Ravel";
+        } else if self.perihelion() {
+            return "Perihelion";
         }
         match self.0 {
             1 | 2 => "Spur",

@@ -23,6 +23,8 @@ pub(crate) mod horizon;
 pub(crate) mod hud;
 #[path = "kinetics.rs"]
 pub(crate) mod kinetics;
+#[path = "port.rs"]
+pub(crate) mod port;
 #[path = "pulse.rs"]
 pub(crate) mod pulse;
 #[path = "scene.rs"]

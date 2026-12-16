@@ -1,6 +1,6 @@
 # Seven courts
 
-Three collision layouts run in the current build: **Standard**, **Ravel** and **Fusebox**. The host chooses the layout. A local stadium venue on Standard does not add the bank. The four remaining layouts are proposals. Counts and tests for those proposals are targets, not measurements.
+Four collision layouts run in the current build: **Standard**, **Ravel**, **Fusebox** and the experimental **Perihelion**. The host chooses the layout. A local stadium venue on Standard does not add the bank. The three remaining layouts are proposals. Counts and tests for those proposals are targets, not measurements.
 
 Read the plans from the blue gate toward the orange gate. The gold diamond is the core; the pink crosses show example break points. Solid mint and dashed orange paths trace two skill lines, not exact collision or guaranteed grapple distances. Only Slipstream and Free Run allow slide-hop chains.
 
@@ -162,7 +162,7 @@ Water-cooled archives once ran under this bell-shaped roof. Blackened data fins 
 
 ## 07 · Perihelion
 
-**Design · 32v32 – 64v64 · Big-team target  /  Phase Relay**
+**Experimental blockout · 32v32 – 64v64 · Phase Relay  /  Freight Relay**
 
 Win the handoff between three smaller fights.
 
@@ -172,16 +172,16 @@ Shielded tram stations once carried workers across the port’s unlit side. The 
 
 **Shape of play.** Divide the port into two cargo courts and a neutral switchyard. The upper arc has two charge pads and open sightlines. A roofed foot trench feeds three perpendicular exits into the courts.
 
-**A  /  Sun Skipper.** Wall-run the cargo ribs, jump the first exposed seam and hook a crane over the second. Release at the switchyard roof for a short pass to the next squad.
+**A  /  Sun Skipper.** Wall-run the cargo ribs, jump the first exposed seam and tether the underside of the live roof plate over the second. Release over the switchyard for a short pass to the next squad.
 
-**B  /  Night Freight.** Cut through the trench under the switchyard. Grapple the middle shaft, let go below the roofline, then dash out a side hatch to receive behind the charge escort.
+**B  /  Night Freight.** Cut through the trench under the switchyard. Grapple the lip of the nearer cross-deck, let go below the roofline, then dash out a side hatch to receive behind the charge escort.
 
 **Defensive read.** Three pale smokestacks identify the transfer hatches from anywhere on the arc. Defenders can rotate by the sheltered inner path but must expose themselves to see the core.
 
-**Break points.** Drop a cargo skybridge to expose a shortcut through the lower court. Permanent foot tunnels and manual stairs retain access. A wide outer road reserves space for the Freight Relay playlist.
+**Break points.** Drop a cargo skybridge to expose a shortcut through the lower court. Four graded decks span the length of the upper arc. Two central transfer ramps and two offset slipways climb from the trench. Either ring drops to the floor when its plate breaks. The wide outer roads take Freight traffic. The entire floor can fracture, so no all-weather route is guaranteed.
 
-**Reset.** Stagger safe exits behind port walls, never at the relay pads. A score rebuilds both bridges and resets both teams to their docks. The core returns to the switchyard floor.
+**Reset.** Both sides launch from staggered dock rows, clear of the relay pads. A score rebuilds both bridges and resets both teams to their docks. The core returns to the switchyard floor.
 
-**Playtest target.** In staged 32v32, then 64v64 tests, log entry traffic at all three exits, return times and frame/tick budgets. Reject layouts where one exit takes over 60% of 50 carries.
+**Validation.** The opt-in `count_transfers` test measures the first lateral crossing of each uninterrupted carry, not pickups or passes in place. The design gate is three active exits and no one exit taking more than 30 of 50 crossings per condition. The [network notes](NETWORK.md#orb8-perihelion) separate those bot checks from local UDP measurements. Neither predicts human route balance, graphical frame pacing or WAN performance.
 
-**Light and material.** Oxide red gantries, harsh white sun, blue atmospheric limb, high-contrast amber route markings above a graphite undercroft.
+**Light and material.** The cranes and numbered stacks are outside the playable hull and are not grapple anchors. Oxide red gantries, harsh white sun, blue atmospheric limb, high-contrast amber route markings above a graphite undercroft.

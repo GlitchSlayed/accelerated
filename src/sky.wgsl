@@ -31,14 +31,15 @@ fn stream(x:vec2<f32>)->f32 {
 }
 fn ceiling(d:vec3<f32>)->vec3<f32> {
     let blue=mood.x;
+    let port=mood.y;
     let up=max(d.y,0.0);
-    let sun=normalize(mix(vec3<f32>(-0.382,0.326,-1.0),vec3<f32>(-0.459,0.249,-1.0),blue));
+    let sun=normalize(mix(normalize(mix(vec3<f32>(-0.382,0.326,-1.0),vec3<f32>(-0.459,0.249,-1.0),blue)),normalize(vec3<f32>(-0.58,0.56,-1.0)),port));
     let mu=max(dot(d,sun),0.0);
     let mist=exp(-up*4.06);
-    let air=mix(vec3<f32>(0.023,0.087,0.184),vec3<f32>(0.0042,0.012,0.047),blue);
-    let warm=mix(vec3<f32>(1.19,0.509,0.228),vec3<f32>(0.627,0.218,0.181),blue);
-    let frost=mix(vec3<f32>(0.5,0.75,1.0),vec3<f32>(0.391,0.753,1.098),blue);
-    let dusk=mix(vec3<f32>(0.57,0.596,0.642), vec3<f32>(0.152,0.189,0.301),blue);
+    let air=mix(mix(vec3<f32>(0.023,0.087,0.184),vec3<f32>(0.0042,0.012,0.047),blue),vec3<f32>(0.003,0.032,0.098),port);
+    let warm=mix(mix(vec3<f32>(1.19,0.509,0.228),vec3<f32>(0.627,0.218,0.181),blue),vec3<f32>(1.32,1.06,0.78),port);
+    let frost=mix(mix(vec3<f32>(0.5,0.75,1.0),vec3<f32>(0.391,0.753,1.098),blue),vec3<f32>(0.24,0.852,1.8),port);
+    let dusk=mix(mix(vec3<f32>(0.57,0.596,0.642), vec3<f32>(0.152,0.189,0.301),blue),vec3<f32>(0.32,0.471,0.68),port);
     var col=mix(air,dusk,mist);
     let star=d.xz/(abs(d.y)+0.09)*337.0;
     let grain=hash2(floor(star));
@@ -47,9 +48,9 @@ fn ceiling(d:vec3<f32>)->vec3<f32> {
     col+=warm*(0.44*pow(mu,7.0)+0.59*pow(mu,59.0));
     // A soft gas mantle, with a narrow rim at its grazing angle. Clouds
     // crossing in front ground its apparent scale in the direction of travel.
-    let orb=normalize(mix(vec3<f32>(-0.076,0.649,-1.0),vec3<f32>(-0.14,0.76,-1.0),blue));
+    let orb=normalize(mix(normalize(mix(vec3<f32>(-0.076,0.649,-1.0),vec3<f32>(-0.14,0.76,-1.0),blue)),normalize(vec3<f32>(0.39,0.84,-1.0)),port));
     let delta=d-orb;
-    let radius=mix(0.215,0.278,blue);
+    let radius=mix(mix(0.215,0.278,blue),0.505,port);
     let edge=length(delta)/radius;
     let height=sqrt(max(1.0-edge*edge,0.0));
     let shade=normalize(delta/radius-orb*height);
@@ -61,6 +62,8 @@ fn ceiling(d:vec3<f32>)->vec3<f32> {
     let daylight=pow(angle,0.74);
     let surface=mix(vec3<f32>(0.026,0.072,0.113),vec3<f32>(0.631,0.861,0.938),layer*daylight)+0.42*daylight*daylight*warm;
     let corona=exp(-abs(edge-1.0)*41.0);
+    // Morning over the freight port: an ice-blue atmospheric rim.
+    col+=port*frost*exp(-abs(edge-1.0)*11.0)*0.39;
     col=mix(col,surface, (1.0-smoothstep(0.998,1.003,edge))*0.94);
     col+=frost*corona*(0.56+daylight*0.41);
     let axis=normalize(vec3<f32>(0.284,0.862,0.732));
@@ -78,7 +81,7 @@ fn ceiling(d:vec3<f32>)->vec3<f32> {
     let bed=stream(bank_uv*2.2);
     let high=stream(q*vec2<f32>(7.94,18.27));
     let amount=bed*0.69+warp*0.26+high*0.09;
-    let fog=smoothstep(0.441,0.643,amount)*(1.0-smoothstep(0.18,0.58,up)*0.76);
+    let fog=smoothstep(0.441,0.643,amount-0.13*port)*(1.0-smoothstep(0.18,0.58,up)*0.76);
     let slope=saturate((bed-stream(bank_uv*2.2-vec2<f32>(0.048,0.083)))*3.71+0.46);
     let deck=mix(air*0.61,frost*(0.164+0.11*(1.0-blue)),slope)
         +warm*(0.12+0.815*slope)*pow(mu,14.0);

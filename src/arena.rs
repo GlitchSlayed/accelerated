@@ -114,6 +114,7 @@ pub struct Arena {
     pub tiles: Vec<Tile>,
     pub shards: Vec<Debris>,
     ramps: Vec<usize>,
+    ports: Option<[usize; 2]>,
     pub broken: u32,
 }
 #[derive(Default)]
@@ -128,7 +129,9 @@ impl Arena {
         Self::stretch(Self::new(), stretch)
     }
     pub fn field(teams: crate::format::Teams) -> Self {
-        if teams.ravel() {
+        if teams.perihelion() {
+            Self::stretch(Self::perihelion(), teams.stretch())
+        } else if teams.ravel() {
             Self::stretch(Self::ravel(), teams.stretch())
         } else if teams.fusebox() {
             Self::stretch(Self::fusebox(), teams.stretch())
@@ -199,6 +202,57 @@ impl Arena {
             }
         }
         a
+    }
+    /// Perihelion keeps the perimeter and tile count of the first court.
+    /// Three lateral openings at z = -11, 0 and 11 split the port trench.
+    /// A relay rides each elevated pad. Broken pads delegate to the floor.
+    pub fn perihelion() -> Self {
+        let mut a = Self::new();
+        let mut ports = [0; 2];
+        for (i, t) in a.tiles.iter_mut().enumerate() {
+            let x = t.at.x.signum();
+            let z = t.at.z.signum();
+            let v = Vec3::new;
+            let (at, size) = match t.kind {
+                Kind::Pillar if t.at.z == 0. => {
+                    ports[usize::from(x > 0.)] = i;
+                    (v(x * 10.8, 4.45, 0.), v(7.1, 0.7, 15.))
+                }
+                Kind::Pillar if t.at.z.abs() == 12. => {
+                    // Rib pairs keep the lower core lane clear end-to-end.
+                    (v(x * 3.65, 2.05, z * 5.55), v(0.7, 4.1, 7.1))
+                }
+                Kind::Canopy if t.at.z.abs() == 12. => {
+                    (v(x * 3.625, 4.45, z * 5.55), v(7.25, 0.7, 4.1))
+                }
+                Kind::Cover if t.at.z.abs() == 6. => {
+                    t.grade = Vec3::Z * (-z * 4.8 / 11.4);
+                    (v(x * 10.8, 2.4, z * 13.2), v(7.1, 4.8, 11.4))
+                }
+                Kind::Cover if t.at.z > 0. => {
+                    t.grade = Vec3::X * (x * 4.8 / 5.9);
+                    (v(x * 4.3, 2.4, 0.), v(5.9, 4.8, 3.8))
+                }
+                Kind::Cover => {
+                    // Opposite slipways cross to the upper arc. At the
+                    // join, the lip clears the uphill side of the slope.
+                    t.grade = Vec3::X * (x * 4.02 / 5.9);
+                    (v(x * 4.3, 2.01, x * 11.4), v(5.9, 4.02, 3.8))
+                }
+                _ => continue,
+            };
+            t.at = at;
+            t.half = size * 0.5;
+            if t.grade != Vec3::ZERO {
+                a.ramps.push(i);
+            }
+        }
+        a.ports = Some(ports);
+        a
+    }
+
+    pub fn dock(&self, x: f32) -> Option<usize> {
+        self.ports.map(|p| p[usize::from(x >= 0.)])
     }
     fn stretch(mut arena: Self, stretch: Vec3) -> Self {
         for tile in &mut arena.tiles {

@@ -87,3 +87,31 @@ The eight Ravel ramps use locally reconstructed planes. The course and tile IDs 
 The server sweeps active drivers along X and resolves overlapping pairs in two passes. Hull corrections respect intact court surfaces. A passenger’s stowed frame has no collision proxy. A dismount looks for a free place beside the driver, then behind and ahead. When none is safe, the passenger remains aboard until space opens. Clients keep predicting steering and arena motion. They never award a local vehicle collision against an interpolated or stale peer. Velocity and position corrections travel in the existing server snapshot.
 
 With driver contacts active, an ORB7 loopback run used 128 clients for 720 ticks in 6.000 seconds. All clients received 180 snapshots. The measured server step was 1.111 ms at p95 and 6.032 ms at maximum, with no steps over the 8.33 ms budget in this sample. Peak payload was 1,024 bytes; average server payload was 230.0 kbit/s per client. This single local run excludes rendering, IP overhead and wide-area transit. It is not a hosted-match guarantee.
+
+## ORB8: Perihelion
+
+All room participants must use the same build. Course ID `3` selects the port. Both host and decoder check for 32–64 players per team and a relay playlist. No additional meshes, control points or actor lists are sent. Clients reconstruct the eight inclines from the layout ID. Each charge ring sits 4.8 units higher while its corresponding slab is active; the existing slab state moves the visual ring, the objective marker, onboard service and the authoritative charge check together. Drops and repairs do not change other playlists.
+
+### Route test
+
+Use four full-roster bot conditions, each with six deterministic initial simulation tick offsets. Each game stops at a winner or 315 simulated seconds. Count the first lateral trench crossing per uninterrupted carry until the first 50 crossings in each condition. The score column sums all six games, even if the 50th crossing came earlier. An exit fails if it receives no traffic or more than 30 of those 50. Both teams must score at least once across the six games.
+
+| Playlist | Team size | Negative Z exit | Center | Positive Z exit | Tide : Ember |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Phase Relay | 32v32 | 20 | 15 | 15 | 7 : 3 |
+| Phase Relay | 64v64 | 14 | 19 | 17 | 1 : 5 |
+| Freight Relay | 32v32 | 15 | 22 | 13 | 3 : 4 |
+| Freight Relay | 64v64 | 12 | 26 | 12 | 4 : 3 |
+
+All four conditions used all three exits. Some games remained scoreless after the time cap. These are not human playtests and do not establish competitive balance. Bot steering uses ordinary inputs: a courier takes a transfer, exits around the outer shoulder and checks approaching vehicle traffic. Human movement, impact strength and scoring rules are unchanged.
+
+### Network sample
+
+A local 64v64 Freight Relay run on Perihelion used 128 clients for 720 ticks in 6.000 seconds. The server step was 1.058 ms at the 95th percentile and 2.710 ms at worst. The peak packet was 1,024 bytes. Every client received 180 snapshots with zero observed sequence gaps. Server payload averaged 228.2 kbit/s per peer, excluding transport overhead. This measures local simulation and packet handling, not internet latency, graphical frame rate or mobile performance.
+
+To repeat the separate, opt-in tests from a checkout, finish the route run before timing loopback. Run the networking test on an otherwise idle machine. Both workloads are local.
+
+```sh
+cargo --config 'profile.dev.package.accelerated.opt-level = 2' test --locked --no-default-features --test port count_transfers -- --ignored --nocapture --test-threads=4
+cargo --config 'profile.dev.package.accelerated.opt-level = 2' test --locked --no-default-features --test scale port_loopback -- --ignored --nocapture
+```

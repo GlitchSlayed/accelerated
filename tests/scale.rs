@@ -35,15 +35,23 @@ fn every_size_has_balanced_unique_spawns_and_scores_at_its_actual_gate() {
 #[test]
 #[ignore = "Opt-in 128 client loopback load; use --profile preview --no-default-features"]
 fn terminus_loopback() {
-    run_loopback(Mode::Slipstream);
+    run_loopback(Mode::Slipstream, Teams::new(64).unwrap());
 }
 #[test]
 #[ignore = "Opt-in 128 client Freight Relay loopback"]
 fn freight_loopback() {
-    run_loopback(Mode::Convoy);
+    run_loopback(Mode::Convoy, Teams::new(64).unwrap());
 }
-fn run_loopback(mode: Mode) {
-    let size = Teams::new(64).unwrap();
+#[test]
+#[ignore = "Opt-in 128 client Perihelion loopback"]
+fn port_loopback() {
+    let teams = Teams::new(64)
+        .unwrap()
+        .on(accelerated::format::Course::Perihelion)
+        .unwrap();
+    run_loopback(Mode::Convoy, teams);
+}
+fn run_loopback(mode: Mode, size: Teams) {
     let mut server = Server::with_teams("127.0.0.1:0".parse().unwrap(), mode, size).unwrap();
     let invite = server.invite();
     assert!(invite.address.ip().is_loopback());

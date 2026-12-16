@@ -320,17 +320,58 @@ impl Match {
                 && self.arena.tiles[(10 * x + z) as usize].active()
         };
         let reach = (flat(r.v).length() * 0.27 + 1.5).min(to.length());
+        let port = self.teams.perihelion();
+        let mut selected = wish;
+        let mut best = f32::INFINITY;
         for angle in [0., 0.52, -0.52, 0.97, -0.97, 1.49, -1.49] {
             let d = Quat::from_rotation_y(angle) * wish;
             let end = r.p + d * reach;
-            if solid(end)
-                && solid(r.p.lerp(end, 0.5))
-                && self.arena.ray(r.mid(), d, reach).is_none()
-            {
+            if !solid(end) || !solid(r.p.lerp(end, 0.5)) {
+                continue;
+            }
+            if let Some((id, _)) = self.arena.ray(r.mid(), d, reach) {
+                let t = self.arena.tiles[id];
+                // A low uphill surface is driveable. A tall drop edge,
+                // back face or rib still blocks the chosen line.
+                if !port || t.grade.dot(d) <= 0. || t.support(r.p, HULL) > r.p.y + 0.52 {
+                    continue;
+                }
+            }
+            if !port {
                 return d;
             }
+            let mut cost = angle.abs() * 0.92;
+            // The port has room for two files on a ramp. Score the turn
+            // against the near traffic, not against a distant crowd. Only
+            // the current core driver performs this probe.
+            for j in 0..self.count() {
+                let other = &self.runners[j];
+                let delta = other.p - r.p;
+                if !self.active(j)
+                    || other.ride.driver.is_some()
+                    || delta.y.abs() > HULL.y * 2.
+                    || delta.length_squared() < 0.001
+                    || delta.length_squared() > 256.
+                {
+                    continue;
+                }
+                let future = flat(delta + other.v * 0.13);
+                let travel = future.dot(d);
+                if travel < 0. || travel > reach + 1.4 {
+                    continue;
+                }
+                let lateral = (future - d * travel).length();
+                cost += (2.7 - lateral).max(0.) * (1. - 0.42 * travel / (reach + 1.4));
+            }
+            if cost < best {
+                selected = d;
+                best = cost;
+            }
+            if best < 0.02 {
+                break;
+            }
         }
-        wish
+        selected
     }
     pub fn field(&self) -> Teams {
         self.teams.layout(self.mode)

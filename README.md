@@ -57,6 +57,12 @@ Four ramps climb from the tunnels. Four more connect the high circuit to the low
 
 Follow the yellow track under the transfer bridge, or use the raised side steps and tether to take the upper lane. Each bridge quarter can break independently. Shutters interrupt the initial view between teams. [Seven courts: route diagrams and 14 skill lines](docs/MAPS.md) distinguishes the playable layouts from the remaining plans.
 
+![Perihelion cargo courts, elevated charge rings and the covered transfer trench](docs/media/perihelion.png)
+
+**Perihelion** is an experimental 32v32 to 64v64 port for Phase Relay and Freight Relay. Choose one of those playlists at 32 or 64 per side, then press **M**, right bumper or **Court** on the touch layout. A native host can start a room with `--host --mode relay --court perihelion --team-size 32`. Switch to `--mode convoy` for vehicles.
+
+Carry the core through the trench. The two amber rings sit above the yard; follow a painted incline up, don't run underneath. If the supporting plate breaks, that ring drops to the floor until the plate returns. A pair of exposed side slipways, two roof crossings and two clear outer roads give an escort different ways out. All clients need the same ORB8 build. [Map notes](docs/MAPS.md) · [Room checks](docs/NETWORK.md#orb8-perihelion).
+
 ## Pick a team size
 
 Use **Left / Right** on Dispatch, Playlists or Create Room to cycle 1, 2, 3, 4, 8, 16, 32 or 64 per side. For an exact count, pass `--team-size 11` (or any value from 1 to 64). Free Run stays solo. **Page Up / Down** turns roster and scoreboard pages. The host chooses the size; everyone joining receives it automatically.
@@ -177,6 +183,7 @@ cargo run --locked -- --capture bellweather.png --view pulse
 cargo run --locked -- --capture swing.png --view swing
 cargo run --locked -- --capture slam-frames --view cadence
 cargo run --locked -- --court ravel --team-size 8 --capture ravel.png --view arena --tick 158
+cargo run --locked -- --court perihelion --team-size 32 --capture perihelion.png --view arena --tick 190
 cargo run --locked -- --capture sky.png --view sky
 cargo run --locked -- --court fusebox --mode circuit --capture fusebox.png --view arena --tick 122
 cargo run --locked -- --mode convoy --frame 7 --capture lark.png --tick 115

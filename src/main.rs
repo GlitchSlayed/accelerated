@@ -30,7 +30,7 @@ const HELP: &str = "Accelerated // Orbitbreak
 
 Options:
   --team-size N                          1 to 64 per side (default: 3)
-  --court standard|fusebox|ravel          Fusebox: 1-2 break/circuit; Ravel: 4-8 break/slip
+  --court standard|fusebox|ravel|perihelion  Select a court, including the 32-64 port
   --touch                                Preview offline touch controls in landscape
   --venue floodwall|stadium                Select local venue artwork
   --mode break|relay|slip|circuit|convoy|free          Free Run is solo only
@@ -44,6 +44,7 @@ impl Options {
         let mut opt = Self::default();
         let mut course = Course::Standard;
         let mut explicit_size = false;
+        let mut explicit_mode = false;
         let mut it = env::args().skip(1);
         while let Some(a) = it.next() {
             let mut arg = || {
@@ -52,6 +53,7 @@ impl Options {
             };
             match a.as_str() {
                 "--mode" => {
+                    explicit_mode = true;
                     opt.mode = match arg()?.as_str() {
                         "break" => Mode::Break,
                         "relay" => Mode::Relay,
@@ -71,7 +73,12 @@ impl Options {
                         "standard" => Course::Standard,
                         "fusebox" => Course::Fusebox,
                         "ravel" => Course::Ravel,
-                        _ => return Err("Choose standard, fusebox or ravel for --court.".into()),
+                        "perihelion" => Course::Perihelion,
+                        _ => {
+                            return Err(
+                                "Choose standard, fusebox, ravel or perihelion for --court.".into(),
+                            );
+                        }
                     }
                 }
                 "--team-size" => {
@@ -175,6 +182,9 @@ impl Options {
         {
             return Err("Choose just one of host, join, server, bot, demo, or simulate.".into());
         }
+        if !explicit_mode && course == Course::Perihelion {
+            opt.mode = Mode::Relay;
+        }
         if opt.touch && (opt.host || opt.join.is_some() || opt.headless || opt.sim || opt.bot) {
             return Err("Touch preview is for offline graphical sessions only.".into());
         }
@@ -189,12 +199,17 @@ impl Options {
                 return Err(format!("{course:?} does not support {}.", opt.mode.title()));
             }
             if !explicit_size {
-                opt.teams = Teams::new(if course == Course::Ravel { 4 } else { 2 }).unwrap();
+                opt.teams = Teams::new(match course {
+                    Course::Ravel => 4,
+                    Course::Perihelion => 32,
+                    _ => 2,
+                })
+                .unwrap();
             }
             opt.teams = opt
                 .teams
                 .on(course)
-                .ok_or("Fusebox supports one or two per team. Ravel supports four to eight.")?;
+                .ok_or("Team sizes: Fusebox 1-2, Ravel 4-8, Perihelion 32-64.")?;
         }
         Ok(opt)
     }

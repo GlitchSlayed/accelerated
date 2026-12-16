@@ -335,7 +335,7 @@ pub fn run(options: Options) -> io::Result<()> {
                 "portrait" => View::Portrait,
                 "lineup" => View::Lineup,
                 "arena" => {
-                    if (s.stadium || game.teams.fusebox() || game.teams.ravel())
+                    if (s.stadium || game.teams.course() != accelerated::format::Course::Standard)
                         && options.capture.is_some()
                     {
                         s.hud = false;
