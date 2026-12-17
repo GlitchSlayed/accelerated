@@ -295,6 +295,7 @@ fn motor_tick(game: &mut Match) {
         .clamp(0., std::f32::consts::PI)
         .sin();
     let yaw = 0.29 * cut;
+    let air = game.runners[0].ride.spec().drive == accelerated::convoy::Drive::Air;
     slots[0] = Some(Input {
         aim: Vec3::new(yaw.sin(), 0., -yaw.cos()),
         wish: if game.tick < 129 {
@@ -302,6 +303,8 @@ fn motor_tick(game: &mut Match) {
         } else {
             Vec3::ZERO
         },
+        // The moving preview uses the same lift input as a live passenger.
+        jump: air && (22..101).contains(&game.tick),
         slide: game.tick >= 129,
         ..default()
     });
@@ -1033,6 +1036,36 @@ fn interactive(session: Res<Session>) -> bool {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn airborne_motor_study_lifts_each_craft_and_frames_its_envelope() {
+        use bevy::prelude::{Quat, Vec3};
+        let slope = (crate::scene::AIR_MOTOR_FOV * 0.5).tan();
+        for frame in [6, 7, 8] {
+            let g = super::motor_study(82, frame);
+            let r = g.runners[0];
+            assert!(r.p.y > 2.0, "frame {frame}: the script did not lift");
+            let eye = crate::scene::air_motor_camera(r.p, g.tick)
+                .compute_affine()
+                .inverse();
+            let yaw = (-r.aim.x).atan2(-r.aim.z);
+            let spin = Quat::from_rotation_y(yaw);
+            // Use every generated vertex so a nacelle or tail clipping the
+            // preview fails this test rather than hiding behind a centre point.
+            for part in 0..crate::fleet::PARTS {
+                let model = crate::fleet::build(0, frame as usize, part);
+                for &point in model.points() {
+                    let v = eye.transform_point3(r.p + spin * Vec3::from(point));
+                    assert!(
+                        v.z < -0.03
+                            && v.x.abs() <= -v.z * slope * 16. / 9. * 0.94
+                            && v.y.abs() <= -v.z * slope * 0.94,
+                        "frame {frame}, part {part}: {v:?}"
+                    );
+                }
+            }
+        }
+    }
+
     #[test]
     fn drive_take_follows_the_whole_wheelbase_across_the_cut() {
         for frame in [0, 1, 2, 4] {

@@ -373,6 +373,19 @@ pub(crate) fn motor_camera(p: Vec3, tick: u64) -> Transform {
     );
     Transform::from_translation(eye).looking_at(p + v(0., 0.72, -0.09), Vec3::Y)
 }
+pub(crate) const AIR_MOTOR_FOV: f32 = 0.81;
+
+pub(crate) fn air_motor_camera(p: Vec3, tick: u64) -> Transform {
+    let phase = ((tick as f32 - 10.) / 142.).clamp(0., 1.);
+    let angle = 0.57 + 0.63 * phase;
+    let eye = p + v(
+        -5.34 * angle.cos(),
+        2.22 + 1.22 * phase,
+        -5.34 * angle.sin(),
+    );
+    Transform::from_translation(eye).looking_at(p + v(0., 0.66, -0.16), Vec3::Y)
+}
+
 fn viewpoint(s: &mut Session, g: &Match, dt: f32) -> Transform {
     let r = g.runners[s.local];
     if s.lobby() {
@@ -380,6 +393,10 @@ fn viewpoint(s: &mut Session, g: &Match, dt: f32) -> Transform {
         return Transform::from_xyz(0.15, 1.08, -3.17).looking_at(v(0.08, 1.023, 0.), Vec3::Y);
     }
     if s.view == View::Motor {
+        if r.ride.spec().drive == accelerated::convoy::Drive::Air {
+            s.fov = AIR_MOTOR_FOV;
+            return air_motor_camera(r.p, g.tick);
+        }
         s.fov = 0.731;
         return motor_camera(r.p, g.tick);
     }
